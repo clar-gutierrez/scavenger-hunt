@@ -4,7 +4,7 @@ import { ITEMS, MYSTERY, ALL, START } from './data.js';
 export const MIN = 60000;
 export const LATE_COST = 5;
 export const LATE_MAX = 30;
-export const AWAY_COST = 50; // finishing a timed hunt somewhere other than the finish
+export const AWAY_COST = 25; // finishing a timed hunt somewhere other than the finish
 export const NEAR = 100;     // metres that count as being there
 const UNLOCK = [4, 7];       // finds needed to open each mystery item
 // How many 10, 20 and 30 point items each hunt gets, and how many should use the compass.

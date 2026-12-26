@@ -25,9 +25,9 @@ test('three full 3 hour hunts in a row share nothing', () => {
   for (let k = 0; k < 40; k++) { const past = []; for (let n = 0; n < 3; n++) { const h = hunt({ history: past }); assert.deepEqual(same(ids(h), past.flatMap(ids)), [], `hunt ${n + 1}`); past.push(end(h)); } }
 });
 test('try-outs do not use anything up', () => assert.deepEqual(E.ranks([end(hunt({ practice: true }))]), {}));
-test('finishing somewhere else costs 50, only on a timed hunt', () => {
+test('finishing somewhere else costs 25, only on a timed hunt', () => {
   const f = (o, away) => { const h = hunt(o); h.items.forEach((i) => E.find(h, i.id, T)); return E.score(E.finish(h, T + 1, away), T + 1); };
-  assert.equal(f({}, false), 180); assert.equal(f({}, true), 130); assert.equal(f({ mode: 'relaxed' }, true), 180);
+  assert.equal(f({}, false), 180); assert.equal(f({}, true), 155); assert.equal(f({ mode: 'relaxed' }, true), 180);
 });
 test('mystery items open after 4 and 7 finds', () => {
   const h = hunt();
