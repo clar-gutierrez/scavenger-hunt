@@ -42,3 +42,8 @@ fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:600;padding:
 section h2{display:flex;align-items:center;gap:10px;margin-bottom:2px}.list small{display:block;font-size:15px;font-weight:600;color:#9A3409}
 .tag{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;background:var(--pale);border-radius:20px;padding:5px 14px 5px 6px;font-weight:600}
 #back:empty{display:none}
+form{display:flex;flex-direction:column;gap:8px}form label{font-weight:600}
+#guess{font:inherit;font-size:20px;min-height:50px;padding:8px 12px;border:2px solid #8DA096;border-radius:10px;background:#fff;color:var(--ink);width:100%}
+#guess:focus{outline:3px solid #E8602C;outline-offset:2px}
+.cipher{font-weight:700;font-size:26px;line-height:1.35;letter-spacing:.08em;user-select:text;-webkit-user-select:text}
+.tiles{display:flex;flex-wrap:wrap;gap:8px}.tiles b{width:40px;height:48px;display:flex;align-items:center;justify-content:center;background:var(--y);border-radius:8px;font-size:24px}

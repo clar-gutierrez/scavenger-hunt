@@ -2,6 +2,7 @@
 // Checks use published sources, not site visits.
 //   at: a compass item. The app gives a direction and distance instead of telling you where it is.
 //   anywhere: can be done wherever you are.   long: a detour, left out of 2 hour hunts.
+import { PUZZLES } from './puzzles.js';
 export const START = {
   name: 'Corner of 5th and Laurel',
   detail: 'Central Park, San Mateo',
@@ -123,7 +124,7 @@ const COAST_ITEMS = [
   main('c-feed', 20, 'A shop that has fed animals since 1911', 'It is near the north end of Main Street.', 'The shop front or its sign is in the photo.', WALK_TOUR),
   main('c-bank', 20, 'A bank that became City Hall', 'It was built in 1922 to look important.', 'The front of the building is in the photo.', WALK_TOUR),
   main('c-map', 20, 'A town map full of sea creatures', 'Look for an octopus on a wall near the visitor center.', 'The octopus and part of the map are in the photo.', MURALS),
-  main('c-spain', 20, 'A sign about the man who drew these streets', 'He came from Spain, married here and built a house around 1855.', 'You can read the sign. If it has gone, a photo of the house from the sidewalk counts.', 'https://www.hmdb.org/m.asp?m=183796', { at: { lat: 37.46533, lng: -122.42913 } }),
+  main('c-spain', 20, 'A sign about the man who drew these streets', 'He came from Spain, married here and built a house around 1855.', 'You can read the sign. If it has gone, a photo of the house from the sidewalk counts.', 'https://www.hmdb.org/m.asp?m=102405', { at: { lat: 37.46533, lng: -122.42913 } }),
   dock('c-memorial', 20, 'A poem for fishermen who never came home', 'This is a memorial at the harbor, so please be quiet and respectful.', 'The memorial is in the photo. If you can’t find it, a photo of the harbor from that spot counts.', { source: 'https://www.hmdb.org/m.asp?m=14249', at: { lat: 37.50283, lng: -122.48185 } }),
   dock('c-mast', 20, 'The tallest mast in the harbor', 'Pick your winner from the public pier.', 'The whole mast is in the photo.'),
   dock('c-sale', 20, 'Dinner, straight from a boat', 'Fishing boats sell their catch at the harbor. A sign with prices counts.', 'A sign or the catch is in the photo, with no strangers in it.'),
@@ -148,14 +149,14 @@ const forRun = shared(['older', 'door', 'match', 'languages', 'centuries', 'oldp
 // Each kind of hunt has its own places and its own start, which is also its finish.
 //   pace: metres a minute for the trip back.   zones: parts of the route every hunt should visit.
 export const COURSES = {
-  walk: { name: 'Walk', label: 'walk', start: START, limits: [120, 180, 240], about: 'About 3 miles around Central Park and downtown San Mateo.', from: 'the start, at 5th and Laurel', pace: 75, zones: {}, items: ITEMS, mystery: MYSTERY, rules: [] },
+  walk: { name: 'Walk', label: 'walk', start: START, limits: [120, 180, 240], about: 'About 3 miles around Central Park and downtown San Mateo.', from: 'the start, at 5th and Laurel', pace: 75, zones: {}, items: ITEMS, mystery: MYSTERY, puzzles: PUZZLES.walk, rules: [] },
   run: {
     name: 'Run', label: 'run', limits: [120, 180], pace: 110, from: 'the start, at Ryder Park',
     about: 'About 6 miles on the flat, paved Bay Trail, from Coyote Point to Seal Point. Walk any part you like.',
     start: { name: 'First residents sign, Ryder Park', detail: 'By the playground', lat: 37.5753, lng: -122.30688, map: 'https://www.google.com/maps/search/?api=1&query=37.5753,-122.30688', parking: 'Park at Ryder Park, 1801 J Hart Clinton Drive. There are restrooms there. Coyote Point charges $6 for cars, but you will arrive on foot.', source: 'https://www.hmdb.org/m.asp?m=29549' },
     zones: { coyote: 'Coyote Point', seal: 'Seal Point' },
     rules: ['Keep right and look behind you before you stop. Bikes use this trail too.', 'There is little shade, so bring water and a layer for the wind.', 'Very high tides can flood parts of the trail this winter. If there is water on the path, turn around.', 'Coyote Point opens at 8 AM and closes around sunset. Part of it is fenced off for building work.'],
-    items: [...RUN_ITEMS, ...forRun.items], mystery: [...RUN_MYSTERY, ...forRun.mystery],
+    items: [...RUN_ITEMS, ...forRun.items], mystery: [...RUN_MYSTERY, ...forRun.mystery], puzzles: PUZZLES.run,
   },
   coast: {
     name: 'Drive', label: 'drive', limits: [120, 180], pace: 75, drive: true, from: 'the start, on Main Street',
@@ -163,8 +164,8 @@ export const COURSES = {
     start: { name: 'Corner of Main and Mill', detail: 'Half Moon Bay', lat: 37.46465, lng: -122.42913, map: 'https://www.google.com/maps/search/?api=1&query=Main+St+%26+Mill+St%2C+Half+Moon+Bay%2C+CA', parking: 'Try the big parking lot at Johnston and Mill Streets, one block away. Main Street has a 2 hour limit. Check the signs in case that has changed.', source: 'https://www.hmdb.org/m.asp?m=10715' },
     zones: { main: 'Main Street', harbor: 'Harbor' },
     rules: ['The driver never touches the phone. The passenger runs the hunt.', 'Drive at a normal speed. The clock has spare time for traffic and parking, and no photo is worth rushing for.', 'At the harbor, stay on the pier and paved paths. Keep off the rocks and away from the waves.'],
-    items: [...COAST_ITEMS, ...forCoast.items], mystery: [...COAST_MYSTERY, ...forCoast.mystery],
+    items: [...COAST_ITEMS, ...forCoast.items], mystery: [...COAST_MYSTERY, ...forCoast.mystery], puzzles: PUZZLES.coast,
   },
 };
 
-export const ALL = Object.fromEntries(Object.values(COURSES).flatMap((c) => [...c.items, ...c.mystery]).map((i) => [i.id, i]));
+export const ALL = Object.fromEntries(Object.values(COURSES).flatMap((c) => [...c.items, ...c.mystery, ...c.puzzles]).map((i) => [i.id, i]));

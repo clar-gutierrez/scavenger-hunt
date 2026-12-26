@@ -7,8 +7,9 @@ export const LATE_MAX = 30;
 export const AWAY_COST = 25; // finishing a timed hunt somewhere other than the finish
 export const NEAR = 100;     // metres that count as being there
 const UNLOCK = [4, 7];       // finds needed to open each mystery item
-// How many 10, 20 and 30 point items each hunt gets, and how many should use the compass.
-const SIZES = { 120: { 10: 4, 20: 3, 30: 1, compass: 1 }, 180: { 10: 4, 20: 4, 30: 2, compass: 2 }, 240: { 10: 4, 20: 5, 30: 3, compass: 2 } };
+export const HINT_COST = 5;
+// How many 10, 20 and 30 point items each hunt gets, how many should use the compass, and how many puzzles come with them.
+export const SIZES = { 120: { 10: 3, 20: 3, 30: 1, compass: 1, puzzles: 1 }, 180: { 10: 4, 20: 3, 30: 1, compass: 2, puzzles: 2 }, 240: { 10: 4, 20: 4, 30: 2, compass: 2, puzzles: 3 } };
 const ZONE_MIN = 2;           // finds dealt in each part of a longer route
 export const course = (h) => COURSES[h?.way] ?? COURSES.walk; // hunts saved before runs existed were all walks
 const TZ = 'America/Los_Angeles';
@@ -56,36 +57,51 @@ export function ranks(history) {
   for (const h of history) {
     if (h.practice) continue;
     for (const id of h.swapped ?? []) r[id] = Math.max(r[id] ?? 0, 1);
-    for (const i of [...h.items, ...h.mystery]) r[i.id] = Math.max(r[i.id] ?? 0, i.foundAt ? 3 : 1);
+    for (const i of [...all(h)]) r[i.id] = Math.max(r[i.id] ?? 0, i.foundAt ? 3 : 1);
   }
   return r;
 }
+// One puzzle of each kind before a second of any kind, plus the thread that runs through the hunt.
+function pickPuzzles(list, count, letters, order) {
+  const thread = order(list.filter((p) => p.kind === 'thread' && p.answers[0].length <= letters))[0], picked = [thread];
+  const fits = (p) => !picked.some((q) => q === p || q.clash?.includes(p.id) || p.clash?.includes(q.id));
+  for (const p of order(list.filter((p) => p.kind !== 'thread'))) if (picked.length <= count && fits(p) && !picked.some((q) => q.kind === p.kind)) picked.push(p);
+  for (const p of order(list.filter((p) => p.kind !== 'thread'))) if (picked.length <= count && fits(p)) picked.push(p);
+  return [...picked.slice(1), thread];
+}
 export function deal({ way = 'walk', mode, limit, now, history = [], practice = false, random = Math.random }) {
-  const { items: ITEMS, mystery: MYSTERY, zones } = COURSES[way];
+  const { items: ITEMS, mystery: MYSTERY, puzzles: PUZZLES, zones } = COURSES[way];
   const size = SIZES[mode === 'timed' ? limit : 180], hours = mode === 'timed' ? limit / 60 : 4, rank = ranks(history);
-  const usable = ITEMS.filter((i) => (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120));
+  const open = (i) => (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120);
   const shuffled = (list) => list.map((i) => [(rank[i.id] ?? 0) * 10 + random(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const puzzles = pickPuzzles(PUZZLES.filter(open), size.puzzles, size[10] + size[20] + size[30] - 1, shuffled);
+  const spoilt = puzzles.flatMap((p) => p.clash ?? []);
+  const usable = ITEMS.filter((i) => open(i) && !spoilt.includes(i.id));
   let best = null;
   for (let n = 0; n < 300; n++) { // deal many hands and keep the freshest, best mixed one
     const groups = [10, 20, 30].map((p) => shuffled(usable.filter((i) => i.pts === p)));
     if (n % 2) groups.forEach((g, k) => { const j = g.findIndex((i, x) => i.at && x >= size[(k + 1) * 10]); if (j > 0 && random() < 0.5) g.unshift(...g.splice(j, 1)); });
     const hand = groups.flatMap((g, k) => g.slice(0, size[(k + 1) * 10]));
     const compass = hand.filter((i) => i.at).length, anywhere = hand.filter((i) => i.anywhere).length;
-    const cost = hand.reduce((s, i) => s + (rank[i.id] ?? 0) * 100, 0) + Math.max(0, size.compass - compass) * 250 + Math.max(0, compass - 3) * 40 + Math.max(0, Math.abs(anywhere - hand.length * 0.35) - 1) * 10
+    const cost = hand.reduce((s, i) => s + (rank[i.id] ?? 0) * 100, 0) + Math.max(0, size.compass - puzzles.filter((p) => p.at).length - compass) * 250 + Math.max(0, compass + puzzles.filter((p) => p.at).length - 3) * 40 + Math.max(0, Math.abs(anywhere - hand.length * 0.35) - 1) * 10
       + Object.keys(zones).reduce((s, z) => s + Math.max(0, ZONE_MIN - hand.filter((i) => i.zone === z).length) * 150, 0);
     if (!best || cost < best.cost) best = { cost, hand, spares: groups.map((g, k) => g.slice(size[(k + 1) * 10]).map((i) => i.id)) };
   }
   const row = (i) => ({ id: i.id, foundAt: null });
+  // The thread's letters go to random finds, so their order gives nothing away.
+  const word = puzzles.at(-1).answers[0], holders = best.hand.map((_, k) => [random(), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const letterFor = Object.fromEntries([...word].map((c, k) => [holders[k], c]));
   return {
     id: String(now), way, mode, limit: mode === 'timed' ? limit : null, practice, startedAt: now, endedAt: null, away: false,
-    items: best.hand.map(row),
-    mystery: shuffled(MYSTERY.filter((i) => practice || openHours(i, now, hours) >= 0.75)).slice(0, 2).map((i, k) => ({ ...row(i), after: UNLOCK[k] })),
+    items: best.hand.map((i, k) => ({ ...row(i), ...(letterFor[k] ? { letter: letterFor[k] } : {}) })),
+    puzzles: puzzles.map((i) => ({ ...row(i), solvedAt: null, hints: 0 })),
+    mystery: shuffled(MYSTERY.filter((i) => open(i) && !spoilt.includes(i.id))).slice(0, 2).map((i, k) => ({ ...row(i), after: UNLOCK[k] })),
     spares: { 10: best.spares[0], 20: best.spares[1], 30: best.spares[2] },
     swapped: [],
   };
 }
 
-const all = (h) => [...h.items, ...h.mystery];
+export const all = (h) => [...h.items, ...(h.puzzles ?? []), ...h.mystery];
 export const finds = (h) => all(h).filter((i) => i.foundAt).length;
 export const available = (h) => all(h).reduce((s, i) => s + ALL[i.id].pts, 0);
 export const earned = (h) => all(h).reduce((s, i) => s + (i.foundAt ? ALL[i.id].pts : 0), 0);
@@ -99,7 +115,8 @@ export function lateMinutes(h, now) {
   return Math.min(LATE_MAX, Math.max(0, Math.floor(((h.endedAt ?? now) - deadline(h)) / MIN)));
 }
 export const awayCost = (h) => (h.limit && h.away ? AWAY_COST : 0);
-export const score = (h, now) => Math.max(0, earned(h) - lateMinutes(h, now) * LATE_COST - awayCost(h));
+export const hintCost = (h) => (h.puzzles ?? []).reduce((s, p) => s + p.hints, 0) * HINT_COST;
+export const score = (h, now) => Math.max(0, earned(h) - hintCost(h) - lateMinutes(h, now) * LATE_COST - awayCost(h));
 export function medals(h) {
   const t = available(h);
   return [['Bronze', 0.4], ['Silver', 0.6], ['Gold', 0.8]].map(([name, f]) => ({ name, at: Math.round((t * f) / 10) * 10 }));
@@ -109,10 +126,26 @@ export const medal = (h, now) => (h.limit ? medals(h).filter((m) => score(h, now
 export function find(h, id, now) {
   if (h.endedAt || (h.limit && now >= cutoff(h))) return false;
   const it = all(h).find((i) => i.id === id);
-  if (!it || it.foundAt || !isOpen(h, id)) return false;
+  if (!it || it.foundAt || !isOpen(h, id) || (ALL[id].kind && !it.solvedAt)) return false;
   it.foundAt = now;
   return true;
 }
+// Capitals, spaces, punctuation and a leading "the" or "a" never make an answer wrong.
+const plain = (s) => s.toLowerCase().replace(/^\s*((the|an|a)\s+)+/, '').replace(/[^a-z0-9]/g, '');
+export function solve(h, id, guess, now) {
+  const p = (h.puzzles ?? []).find((i) => i.id === id);
+  if (!p || h.endedAt || !guess || !ALL[id].answers.some((a) => plain(a) === plain(guess))) return false;
+  p.solvedAt ??= now;
+  return true;
+}
+export function hint(h, id) {
+  const p = (h.puzzles ?? []).find((i) => i.id === id);
+  if (!p || h.endedAt || p.solvedAt || p.hints >= ALL[id].hints.length) return false;
+  p.hints++;
+  return true;
+}
+export const letters = (h) => h.items.filter((i) => i.letter && i.foundAt).sort((a, b) => a.foundAt - b.foundAt).map((i) => i.letter);
+export const lettersLeft = (h) => h.items.filter((i) => i.letter && !i.foundAt).length;
 export function swapFor(h, id) {
   const it = h.items.find((i) => i.id === id);
   if (!it || it.foundAt || h.swapped.includes(id)) return null;

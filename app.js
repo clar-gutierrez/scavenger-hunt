@@ -1,6 +1,7 @@
 import * as E from './engine.js';
 import * as S from './store.js';
 import { ALL, COURSES } from './data.js';
+import { KINDS } from './puzzles.js';
 
 const app = document.getElementById('app'), sayBox = document.getElementById('say'), camera = document.getElementById('camera');
 const st = S.load();
@@ -23,6 +24,8 @@ function go(name, extra = {}) { sayBox.textContent = ''; view = { name, ...extra
 const flag = (s) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M2 2H22V22Z" fill="#E8602C"/><path d="M2 2V22H22Z" fill="#fff"/><rect x="1" y="1" width="22" height="22" fill="none" stroke="#E8602C" stroke-width="2"/></svg>`;
 const box = (d) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 22 22"><rect x="1" y="1" width="20" height="20" rx="4" fill="${d ? '#12402E' : '#fff'}" stroke="#12402E" stroke-width="2"/>${d ? '<path d="M6 11L10 15L16 7" fill="none" stroke="#fff" stroke-width="2.5"/>' : ''}</svg>`;
 const dial = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#12402E"/><path d="M17 7L13.6 13.6L10.4 10.4Z" fill="#FF9A6C"/><path d="M7 17L10.4 10.4L13.6 13.6Z" fill="#fff"/></svg>';
+const key = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#12402E"/><circle cx="12" cy="9.5" r="3.5" fill="#FF9A6C"/><path d="M10.6 11.5L9 18H15L13.4 11.5Z" fill="#FF9A6C"/></svg>';
+const tiles = (l, more) => `<div class="tiles" role="img" aria-label="${l.length ? `Letters so far: ${l.join(', ')}` : 'No letters yet'}. ${more} still to find.">${l.map((c) => `<b>${c}</b>`).join('')}${'<b>?</b>'.repeat(more)}</div>`;
 const spot = (label, more = '', s = course().start) => `<div class="spot">${flag(40)}<div><small>${label}</small><b>${s.name}</b><span>${s.detail}</span>${more}</div></div>`;
 const h1 = (t) => `<h1 tabindex="-1" style="outline:0">${t}</h1>`;
 
@@ -61,7 +64,7 @@ const screens = {
     return `<div class="hero">${flag(48)}<div><small>${day(now)}</small>${h1('Today’s hunt')}</div></div><div class="pad">
 <fieldset><legend>How are you getting around?</legend>${pick('way', Object.entries(COURSES).map(([k, x]) => [k, x.name]), form.way)}<p class="mut" style="padding-top:6px">${c.about}</p></fieldset>
 <fieldset><legend>With a clock, or without?</legend>${pick('mode', [['timed', 'Timed'], ['relaxed', 'Relaxed']], form.mode)}</fieldset>
-${form.mode === 'timed' ? `<fieldset><legend>How long have you got?</legend>${pick('limit', c.limits.map((l) => [l, `${l / 60} hours`]), form.limit)}<p class="mut" style="padding-top:6px">${{ 120: 8, 180: 10, 240: 12 }[form.limit]} items and 2 mystery items.</p></fieldset>` : '<p>No medals and nothing lost for time. Finish whenever you like.</p>'}
+${form.mode === 'timed' ? `<fieldset><legend>How long have you got?</legend>${pick('limit', c.limits.map((l) => [l, `${l / 60} hours`]), form.limit)}<p class="mut" style="padding-top:6px">${count(form.limit)}</p></fieldset>` : '<p>No medals and nothing lost for time. Finish whenever you like.</p>'}
 ${spot('Start and finish', `<a href="${course().start.map}" target="_blank" rel="noopener">Open in Maps</a>`)}
 <p class="mut">${esc(course().start.parking)}</p>
 ${form.mode === 'timed' && best != null ? `<p>Best ${form.limit / 60} hour ${c.label} so far: <b>${best}</b></p>` : ''}
@@ -100,8 +103,8 @@ ${known && near ? '' : `<div class="way" id="way">${pos ? way(course().start) : 
     const row = (i, m) => {
       const it = ALL[i.id], d = !!i.foundAt;
       if (!E.isOpen(h, i.id)) return `<li><button disabled>${flag(24)}<span>Opens after ${E.opensAfter(h, i.id)} finds</span><b>${it.pts}</b></button></li>`;
-      const from = pos ?? course().start, sub = it.at && !d ? `<small>${E.far(E.distance(from, it.at))} ${E.compass(E.bearing(from, it.at))}${pos ? '' : ' of the start'}</small>` : it.zone && !d ? `<small>${course().zones[it.zone]}</small>` : '';
-      return `<li><button data-act="item" data-id="${i.id}" class="${d ? 'done' : ''}">${d ? box(1) : it.at ? dial : m ? flag(24) : box(0)}<span>${esc(it.title)}${d ? '<span class="hid">, found</span>' : ''}${sub}</span><b>${it.pts}</b></button></li>`;
+      const from = pos ?? course().start, sub = d ? (i.letter ? `<small>Letter ${i.letter}</small>` : '') : it.kind ? `<small>${it.kind === 'thread' ? `${E.letters(h).length} of ${E.letters(h).length + E.lettersLeft(h)} letters` : KINDS[it.kind]}${i.solvedAt ? ', solved' : ''}</small>` : it.at && !d ? `<small>${E.far(E.distance(from, it.at))} ${E.compass(E.bearing(from, it.at))}${pos ? '' : ' of the start'}</small>` : it.zone && !d ? `<small>${course().zones[it.zone]}</small>` : '';
+      return `<li><button data-act="item" data-id="${i.id}" class="${d ? 'done' : ''}">${d ? box(1) : it.kind ? key : it.at ? dial : m ? flag(24) : box(0)}<span>${esc(it.title)}${d ? '<span class="hid">, found</span>' : ''}${sub}</span><b>${it.pts}</b></button></li>`;
     };
     const spotIt = h.items.filter((i) => !ALL[i.id].at), compass = h.items.filter((i) => ALL[i.id].at);
     const group = (icon, name, note, l, m) => (l.length ? `<section><h2>${icon}${name}</h2><p class="mut">${note}</p><ul class="list">${l.map((i) => row(i, m)).join('')}</ul></section>` : '');
@@ -111,12 +114,14 @@ ${known && near ? '' : `<div class="way" id="way">${pos ? way(course().start) : 
 <p id="back">${turnBack(h)}</p>
 ${group(box(0), 'Spot it', 'Use the clue to work out where to look.', spotIt)}
 ${group(dial, 'Follow the compass', 'We give you a direction and a distance. You find the way.', compass)}
+${group(key, 'Crack it', `Solve it first, then take the photo. A hint costs ${E.HINT_COST} points.`, h.puzzles ?? [])}
 ${group(flag(24), 'Mystery items', 'Find more to open these.', h.mystery, true)}
 <p class="mut">${E.available(h)} points to find. You don’t need them all.</p>
 <div class="end"><button class="alt" data-act="toFinish">${h.limit ? 'Go to the finish' : 'Finish'}</button></div></div>`;
   },
   item() {
-    const h = st.current, it = ALL[view.id], got = [...h.items, ...h.mystery].find((i) => i.id === view.id), sw = E.swapFor(h, view.id);
+    const h = st.current, it = ALL[view.id], got = E.all(h).find((i) => i.id === view.id), sw = E.swapFor(h, view.id);
+    if (it.kind) return puzzle(h, it, got);
     const hrs = it.hours && it.hours.weekday[1] < 24 && !h.practice ? `<p class="mut">Open until ${clockHour(it)} today.</p>` : '';
     return `${top(h)}<div class="pad"><button class="link" data-act="list" style="width:auto;align-self:flex-start;padding:0">Back to the list</button>${it.at ? `<p class="tag">${dial} Follow the compass</p>` : ''}${h1(esc(it.title))}${it.zone ? `<p class="mut">${course().zones[it.zone]}</p>` : ''}<p>${esc(it.clue)}</p>${hrs}
 ${it.at && !got.foundAt ? `<div class="way" id="way">${way(it)}</div>` : ''}${got.foundAt ? '<img class="photo" id="kept" alt="Your photo for this item">' : ''}
@@ -135,7 +140,7 @@ ${sw ? (sure === 'swap' ? `<div class="box y">Swap this for another ${it.pts} po
 <div class="end btns">${h.limit ? `<p style="color:var(--soft)">${timeText(h)[1]}</p>` : ''}<button data-act="item" data-id="${it.id}">Go for it</button><button class="alt" data-act="list">Save it for later</button></div></div>`;
   },
   result() {
-    const h = st.history.find((x) => x.id === view.id), now = h.endedAt, late = E.lateMinutes(h), m = E.medal(h, now), all = [...h.items, ...h.mystery];
+    const h = st.history.find((x) => x.id === view.id), now = h.endedAt, late = E.lateMinutes(h), m = E.medal(h, now), all = E.all(h);
     const sum = (l) => l.filter((i) => i.foundAt).reduce((s, i) => s + ALL[i.id].pts, 0), n = (l) => l.filter((i) => i.foundAt).length;
     const missed = all.filter((i) => !i.foundAt && E.isOpen(h, i.id)), next = h.limit && E.medals(h).find((x) => x.at > E.score(h, now));
     const col = { Gold: ['#D99A1C', '#F6C445'], Silver: ['#8E9896', '#D5DCDA'], Bronze: ['#8F4F22', '#CC8046'] }[m];
@@ -143,7 +148,7 @@ ${sw ? (sure === 'swap' ? `<div class="box y">Swap this for another ${it.pts} po
     const best = bestFor(h.way, h.limit), s = E.score(h, now), found = n(all);
     return `<div class="hero" style="align-items:center;padding-top:calc(28px + env(safe-area-inset-top))">${medalSvg}<div><small>${m ? `${m} medal` : h.limit ? 'Hunt finished' : 'Relaxed hunt finished'}</small>${h1(`<span style="font-size:72px;line-height:1">${s}</span><br><span style="font:400 17px Barlow">points</span>`)}</div></div>
 <div class="pad"><p class="mut">${day(h.startedAt)}, ${clock(h.startedAt)} to ${clock(h.endedAt)}${h.practice ? '. Try-out' : ''}</p>
-<div><div class="row"><span>Regular finds: ${n(h.items)}</span><b>${sum(h.items)}</b></div><div class="row"><span>Mystery items: ${n(h.mystery)}</span><b>${sum(h.mystery)}</b></div>${late ? `<div class="row" style="color:var(--o)"><span>${late} minute${late > 1 ? 's' : ''} late</span><b>−${late * E.LATE_COST}</b></div>` : ''}${E.awayCost(h) ? `<div class="row" style="color:var(--o)"><span>Finished somewhere else</span><b>−${E.AWAY_COST}</b></div>` : ''}</div>
+<div><div class="row"><span>Regular finds: ${n(h.items)}</span><b>${sum(h.items)}</b></div>${h.puzzles ? `<div class="row"><span>Puzzles: ${n(h.puzzles)}</span><b>${sum(h.puzzles)}</b></div>` : ''}<div class="row"><span>Mystery items: ${n(h.mystery)}</span><b>${sum(h.mystery)}</b></div>${late ? `<div class="row" style="color:var(--o)"><span>${late} minute${late > 1 ? 's' : ''} late</span><b>−${late * E.LATE_COST}</b></div>` : ''}${E.hintCost(h) ? `<div class="row" style="color:var(--o)"><span>Hints: ${E.hintCost(h) / E.HINT_COST}</span><b>−${E.hintCost(h)}</b></div>` : ''}${E.awayCost(h) ? `<div class="row" style="color:var(--o)"><span>Finished somewhere else</span><b>−${E.AWAY_COST}</b></div>` : ''}</div>
 ${next ? `<p>${next.name} was ${next.at - s} points away.</p>` : ''}${h.limit && !h.practice && best != null ? `<p>Best ${h.limit / 60} hour ${E.course(h).label} so far: <b>${best}</b></p>` : ''}
 ${missed.length ? `<div class="box"><b>The ones that got away</b>${missed.map((i) => esc(ALL[i.id].title)).join('. ')}.</div>` : ''}
 <div class="grid" id="grid"></div>
@@ -154,9 +159,20 @@ ${sure === 'delete' ? `<div class="box y">Delete this hunt, its score and its ph
     return `<div class="hero"><div>${h1('Past hunts')}</div></div><div class="pad"><ul class="list">${st.history.map((h) => `<li><button data-act="open" data-id="${h.id}"><span>${day(h.startedAt)}<br><span class="mut">${h.limit ? `${h.limit / 60} hour ${E.course(h).label}` : `Relaxed ${E.course(h).label}`}${h.practice ? ', try-out' : ''}${E.medal(h, h.endedAt) ? `, ${E.medal(h, h.endedAt).toLowerCase()}` : ''}</span></span><b>${E.score(h, h.endedAt)}</b></button></li>`).join('')}</ul><div class="end"><button class="alt" data-act="home">Back</button></div></div>`;
   },
 };
+const count = (l) => { const z = E.SIZES[l]; return `${z[10] + z[20] + z[30]} things to find, ${z.puzzles} puzzle${z.puzzles > 1 ? 's' : ''} and 3 mysteries.`; };
 const readyText = () => (offline ? 'Saved on this phone. It will work without signal.' : 'Keep this open for a moment so it can save for use without signal.');
 const bestFor = (way, limit) => { const l = st.history.filter((h) => !h.practice && E.course(h) === E.course({ way }) && h.limit === limit && limit); return l.length ? Math.max(...l.map((h) => E.score(h, h.endedAt))) : null; };
 function clockHour(it) { const wk = ['Sat', 'Sun'].includes(new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/Los_Angeles' })); const c = (wk ? it.hours.weekend : it.hours.weekday)[1]; return `${c > 12 ? c - 12 : c} ${c >= 12 ? 'PM' : 'AM'}`; }
+function puzzle(h, it, got) {
+  const back = '<button class="link" data-act="list" style="width:auto;align-self:flex-start;padding:0">Back to the list</button>', hints = it.hints.slice(0, got.hints), zone = it.zone && (it.kind !== 'thread' || got.solvedAt) ? `<p class="mut">${course().zones[it.zone]}</p>` : '';
+  const head = `${top(h)}<div class="pad">${back}<p class="tag">${key} ${it.kind === 'thread' ? 'Mystery' : KINDS[it.kind]}</p>${h1(esc(it.title))}${zone}`;
+  if (got.solvedAt) return `${head}<div class="box"><b>You solved it</b>${esc(it.answers[0])}</div><p>${esc(it.task)}</p>${got.foundAt ? '<img class="photo" id="kept" alt="Your photo for this puzzle">' : ''}<div class="box"><b>What counts</b>${esc(it.counts)}</div>
+<div class="end">${got.foundAt ? `<p>Found at ${clock(got.foundAt)}, ${it.pts} points.</p>` : '<button data-act="camera">Take the photo</button>'}</div></div>`;
+  return `${head}<p>${esc(it.ask)}</p>${it.cipher ? `<p class="cipher">${it.cipher}</p>` : ''}${it.kind === 'thread' ? tiles(E.letters(h), E.lettersLeft(h)) : ''}
+${it.at ? `<div class="way" id="way">${way(it)}</div>` : ''}${hints.map((t, i) => `<div class="box"><b>${i === it.hints.length - 1 ? 'Answer' : `Hint ${i + 1}`}</b>${esc(t)}</div>`).join('')}
+<form id="solve"><label for="guess">Your answer</label><input id="guess" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" ${it.kind === 'code' ? 'inputmode="numeric"' : ''}><button>Check it</button></form>
+<div class="end">${got.hints >= it.hints.length ? '' : sure === 'hint' ? `<div class="box y">${got.hints === it.hints.length - 1 ? 'See the answer' : 'Open a hint'} for ${E.HINT_COST} points?</div><button class="alt" data-act="hint">Yes, show me</button>` : `<button class="link" data-act="hint">${got.hints === it.hints.length - 1 ? 'Give up and see the answer' : got.hints ? 'Get another hint' : 'Get a hint'}, ${E.HINT_COST} points</button>`}<p class="mut">Wrong guesses are free. Worth ${it.pts} points.</p></div></div>`;
+}
 function way(it) {
   const to = it.at ?? it, from = pos ?? course().start, d = E.distance(from, to), b = E.bearing(from, to), turn = heading == null ? b : b - heading;
   const canAsk = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && heading == null;
@@ -178,7 +194,7 @@ async function showKept() {
 }
 async function showGrid() {
   const h = st.history.find((x) => x.id === view.id), grid = document.getElementById('grid'); shareFiles = [];
-  for (const i of [...h.items, ...h.mystery].filter((x) => x.foundAt).sort((a, b) => a.foundAt - b.foundAt)) {
+  for (const i of E.all(h).filter((x) => x.foundAt).sort((a, b) => a.foundAt - b.foundAt)) {
     const b = await S.getPhoto(h.id, i.id).catch(() => null);
     if (!grid.isConnected) return;
     if (!b) continue;
@@ -230,6 +246,7 @@ function end(away) {
   st.history.unshift(h); st.current = null; persist(); stopLocate(); pos = near = null; clearShot();
   go('result', { id: h.id });
 }
+const letter = (h, id) => { const l = h.items.find((i) => i.id === id)?.letter; return l ? ` You also found a letter: ${l}.` : ''; };
 function clearShot() { if (shot) URL.revokeObjectURL(shot.url); shot = null; }
 
 const acts = {
@@ -257,13 +274,17 @@ const acts = {
     if (st.current !== h || !E.find(h, id, now)) { clearShot(); return st.current && go('list'); }
     persist(); clearShot();
     const opened = h.mystery.filter((i) => E.isOpen(h, i.id));
-    if (opened.length > before) return go('mystery', { id: opened.at(-1).id });
+    if (opened.length > before) { go('mystery', { id: opened.at(-1).id }); if (letter(h, id)) say(letter(h, id).trim()); return; }
     go('list');
-    say(E.finds(h) === h.items.length + h.mystery.length ? 'You found everything! Head for the finish.' : `${ALL[id].pts} points added.`);
+    say(E.finds(h) === E.all(h).length ? 'You found everything! Head for the finish.' : `${ALL[id].pts} points added.${letter(h, id)}`);
   },
   swap() {
     if (sure !== 'swap') { sure = 'swap'; return draw(); }
     const id = E.swap(st.current, view.id); persist(); if (id) { go('item', { id }); say('Swapped.'); }
+  },
+  hint() {
+    if (sure !== 'hint') { sure = 'hint'; return draw(); }
+    sure = ''; E.hint(st.current, view.id); persist(); draw();
   },
   async compass() {
     try { if ((await DeviceOrientationEvent.requestPermission()) === 'granted') { listenCompass(); say('Compass on.'); } else say('The compass stayed off. North is at the top.'); } catch { say('The compass is not available.'); }
@@ -283,6 +304,13 @@ const acts = {
   },
 };
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) acts[b.dataset.act]?.(b); });
+app.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const g = document.getElementById('guess');
+  if (!g.value.trim()) return g.focus();
+  if (!E.solve(st.current, view.id, g.value, Date.now())) { say('Not quite. Try again.'); return g.select(); }
+  persist(); go('item', { id: view.id }); say('That’s it!');
+});
 app.addEventListener('change', (e) => {
   const { name, value } = e.target;
   if (name === 'way') { form.way = value; if (!course().limits.includes(form.limit)) form.limit = 180; } else if (name === 'mode') form.mode = value; else if (name === 'limit') form.limit = +value; else return;
