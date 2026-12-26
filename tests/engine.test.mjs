@@ -28,6 +28,12 @@ test('run and drive hunts are full, visit every part and use the compass', () =>
     assert.ok([...h.items, ...h.puzzles].filter((i) => ALL[i.id].at).length >= (limit === 120 ? 1 : 2), `${way} compass`);
   }
 });
+test('walks are mostly downtown, with some of the park', () => {
+  for (const limit of [120, 180, 240]) { const past = []; for (let k = 0; k < 20; k++) {
+    const h = hunt({ limit, history: past.slice(-2) }), n = (z) => h.items.filter((i) => ALL[i.id].zone === z).length; past.push(end(h));
+    assert.ok(n('downtown') >= h.items.length / 2, `${limit}: ${n('downtown')} downtown`); assert.ok(n('park') >= 1 && n('park') <= 2, `${limit}: ${n('park')} park`);
+  } }
+});
 test('two full 3 hour runs or drives in a row share at most two', () => {
   for (const way of ['run', 'coast']) for (let k = 0; k < 40; k++) { const a = end(hunt({ way })), b = hunt({ way, history: [a] }); assert.ok(same(ids(a), ids(b)).length <= 2, `${way} ${same(ids(a), ids(b))}`); }
 });
@@ -94,7 +100,7 @@ test('puzzles: every answer works, every cipher decodes, clashes are real', () =
     assert.ok(E.find(h, p.id, T));
   }
   const back = (t, key) => { let n = 0; return t.replace(/[A-Z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 65 + 26 - key[n++ % key.length]) % 26) + 65)); };
-  for (const [id, key] of [['w-fifth', [4]], ['w-doorman', [8]], ['r-hold', [7]], ['r-dance', [9]], ['c-mugshot', [2]], ['c-hold', [1, 9, 0, 6]]]) assert.equal(back(ALL[id].cipher, key), ALL[id].answers[0]);
+  for (const [id, key] of [['r-prize', [1, 9, 2, 2]], ['w-fifth', [4]], ['w-doorman', [8]], ['r-hold', [7]], ['r-dance', [9]], ['c-mugshot', [2]], ['c-hold', [1, 9, 0, 6]]]) assert.equal(back(ALL[id].cipher, key), ALL[id].answers[0]);
   assert.equal(ALL['w-well'].answers[0], String(240 - 35)); assert.equal(ALL['w-camp'].answers[0], String(3 * 47)); assert.equal(ALL['r-fare'].answers[0], String((80 - 45) * 7));
   assert.equal(ALL['r-pier'].answers[0], String(3200 - 468 + 90)); assert.equal(ALL['c-years'].answers[0], String(1896 - 1872)); assert.equal(ALL['c-signs'].answers[0], String(1906 - 1853));
 });
@@ -115,6 +121,40 @@ test('a hint costs 5 and there are three', () => {
   assert.ok(E.solve(h, p.id, ALL[p.id].answers[0], T)); assert.ok(E.find(h, p.id, T)); assert.equal(E.score(h, T), 155);
 });
 test('a swapped item keeps its letter', () => { const h = hunt(), i = h.items.find((x) => x.letter && E.swapFor(h, x.id)), l = i.letter; E.swap(h, i.id); assert.equal(i.letter, l); });
+const OWN = { lat: 37.568, lng: -122.324 }; // San Mateo station, standing in for a start the players set
+test('an own start must be close enough', () => {
+  assert.ok(E.fits('walk', OWN)); assert.ok(E.fits('run', OWN)); assert.ok(!E.fits('coast', OWN)); assert.ok(!E.fits('walk', { lat: 37.6, lng: -122.4 })); assert.ok(!E.fits('run', { lat: 37.55, lng: -122.32 }));
+});
+test('a hunt keeps its own start, and drives ignore it', () => {
+  const h = hunt({ own: OWN }); assert.deepEqual(E.startOf(h), OWN); assert.equal(E.timeBack(OWN, h), 0); assert.equal(h.part, undefined);
+  assert.equal(E.startOf(hunt({ way: 'coast', own: OWN })), COURSES.coast.start); assert.equal(E.startOf(hunt()), COURSES.walk.start); assert.equal(E.startOf({}), COURSES.walk.start);
+});
+test('runs from an own start are full, visit one part and take turns', () => {
+  for (const [limit, n, pts, puz] of [[120, 7, 310, 1], [180, 8, 360, 2]]) for (let k = 0; k < 60; k++) {
+    const a = hunt({ way: 'run', limit, own: OWN }), b = hunt({ way: 'run', limit, own: OWN, history: [end(a)] });
+    assert.notEqual(a.part, b.part);
+    for (const h of [a, b]) {
+      const dealt = [...ids(h), ...Object.values(h.spares).flat()];
+      assert.ok(dealt.every((i) => (!ALL[i].zone || ALL[i].zone === h.part) && ALL[i].not !== h.part));
+      assert.equal(h.items.length, n); assert.equal(h.puzzles.length, puz + 1); assert.equal(E.available(h), pts);
+      assert.ok(h.items.filter((i) => ALL[i.id].zone === h.part).length >= 2);
+    }
+  }
+});
+test('the path skips bad and tiny moves, and marks gaps', () => {
+  const h = hunt(), p = (m) => ({ lat: OWN.lat + m / 111320, lng: OWN.lng });
+  assert.ok(E.track(h, p(0), 10, T)); assert.ok(!E.track(h, p(5), 10, T + 5000)); assert.ok(!E.track(h, p(50), 200, T + 9000)); assert.ok(E.track(h, p(50), 10, T + 40000)); assert.ok(E.track(h, p(100), 10, T + 80000));
+  assert.ok(E.track(h, p(600), 10, T + 600000)); assert.ok(E.track(h, p(650), 10, T + 640000));
+  const x = E.pieces(h.trail); assert.deepEqual(x.map((q) => q.gap), [false, true, false]); assert.ok(Math.abs(E.length(x[0].points) - 100) < 3);
+  assert.deepEqual(E.pieces([]), []); assert.deepEqual(E.pieces(undefined), []); assert.deepEqual(E.simplify([]), []);
+});
+test('a finished path is smaller but the same shape, with the same gaps', () => {
+  const trail = []; let t = 0;
+  for (let k = 0; k <= 300; k++) { t += k === 150 ? 900 : 12; trail.push([37.56 + (k * 15 + (k >= 150 ? 400 : 0)) / 111320, -122.32 + Math.sin(k / 30) / 1000, t]); }
+  const s = E.simplify(trail), sum = (l) => E.pieces(l).filter((x) => !x.gap).reduce((a, x) => a + E.length(x.points), 0);
+  assert.ok(s.length < 120, `${s.length}`); assert.equal(E.pieces(s).filter((x) => x.gap).length, 1); assert.ok(Math.abs(sum(s) - sum(trail)) < sum(trail) * 0.02);
+});
+test('a find remembers where it was', () => { const h = hunt(); E.find(h, h.items[0].id, T, OWN); E.find(h, h.items[1].id, T); assert.deepEqual(h.items[0].where, [37.568, -122.324]); assert.equal(h.items[1].where, undefined); });
 test('sunset in San Mateo', () => {
   const near = (a, iso) => assert.ok(Math.abs(a - Date.parse(iso)) < 4 * E.MIN, new Date(a).toISOString());
   near(E.sunset(T), '2027-01-09T17:09:00-08:00'); near(E.sunset(Date.parse('2027-06-21T12:00:00-07:00')), '2027-06-21T20:34:00-07:00');

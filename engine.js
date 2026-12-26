@@ -12,6 +12,9 @@ export const HINT_COST = 5;
 export const SIZES = { 120: { 10: 3, 20: 3, 30: 1, compass: 1, puzzles: 1 }, 180: { 10: 4, 20: 3, 30: 1, compass: 2, puzzles: 2 }, 240: { 10: 4, 20: 4, 30: 2, compass: 2, puzzles: 3 } };
 const ZONE_MIN = 2;           // finds dealt in each part of a longer route
 export const course = (h) => COURSES[h?.way] ?? COURSES.walk; // hunts saved before runs existed were all walks
+// The start and finish: the players' own spot if they set one, which only ever lives on their phone.
+export const startOf = (h) => h?.start ?? course(h).start;
+export const fits = (way, p) => !!COURSES[way]?.own && distance(p, COURSES[way].start) <= COURSES[way].own.max;
 const TZ = 'America/Los_Angeles';
 
 function local(t) {
@@ -69,10 +72,15 @@ function pickPuzzles(list, count, letters, order) {
   for (const p of order(list.filter((p) => p.kind !== 'thread'))) if (picked.length <= count && fits(p)) picked.push(p);
   return [...picked.slice(1), thread];
 }
-export function deal({ way = 'walk', mode, limit, now, history = [], practice = false, random = Math.random }) {
-  const { items: ITEMS, mystery: MYSTERY, puzzles: PUZZLES, zones } = COURSES[way];
+export function deal({ way = 'walk', mode, limit, now, history = [], practice = false, own = null, random = Math.random }) {
+  const { items: ITEMS, mystery: MYSTERY, puzzles: PUZZLES, zones: ALL_ZONES, own: ownRules, mix } = COURSES[way];
+  // From the players' own start, a long route visits one part at a time, taking turns.
+  const start = ownRules && own ? { lat: own.lat, lng: own.lng } : null, names = Object.keys(ALL_ZONES);
+  const before = history.find((h) => h.part && !h.practice)?.part;
+  const part = start && ownRules.onePart ? (before ? names.find((z) => z !== before) : names[Math.floor(random() * names.length)]) : null;
+  const zones = part ? { [part]: 1 } : ALL_ZONES;
   const size = SIZES[mode === 'timed' ? limit : 180], hours = mode === 'timed' ? limit / 60 : 4, rank = ranks(history);
-  const open = (i) => (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120);
+  const open = (i) => !(part && ((i.zone && i.zone !== part) || i.not === part)) && (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120);
   const shuffled = (list) => list.map((i) => [(rank[i.id] ?? 0) * 10 + random(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const puzzles = pickPuzzles(PUZZLES.filter(open), size.puzzles, size[10] + size[20] + size[30] - 1, shuffled);
   const spoilt = puzzles.flatMap((p) => p.clash ?? []);
@@ -84,7 +92,10 @@ export function deal({ way = 'walk', mode, limit, now, history = [], practice = 
     const hand = groups.flatMap((g, k) => g.slice(0, size[(k + 1) * 10]));
     const compass = hand.filter((i) => i.at).length, anywhere = hand.filter((i) => i.anywhere).length;
     const cost = hand.reduce((s, i) => s + (rank[i.id] ?? 0) * 100, 0) + Math.max(0, size.compass - puzzles.filter((p) => p.at).length - compass) * 250 + Math.max(0, compass + puzzles.filter((p) => p.at).length - 3) * 40 + Math.max(0, Math.abs(anywhere - hand.length * 0.35) - 1) * 10
-      + Object.keys(zones).reduce((s, z) => s + Math.max(0, ZONE_MIN - hand.filter((i) => i.zone === z).length) * 150, 0);
+      + Object.keys(zones).reduce((s, z) => {
+        const n = hand.filter((i) => i.zone === z).length, [least, most] = mix ? [Math.ceil(mix[z][0] * hand.length), Math.floor(mix[z][1] * hand.length)] : [ZONE_MIN, hand.length];
+        return s + (Math.max(0, least - n) + Math.max(0, n - most)) * 150;
+      }, 0);
     if (!best || cost < best.cost) best = { cost, hand, spares: groups.map((g, k) => g.slice(size[(k + 1) * 10]).map((i) => i.id)) };
   }
   const row = (i) => ({ id: i.id, foundAt: null });
@@ -92,7 +103,7 @@ export function deal({ way = 'walk', mode, limit, now, history = [], practice = 
   const word = puzzles.at(-1).answers[0], holders = best.hand.map((_, k) => [random(), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const letterFor = Object.fromEntries([...word].map((c, k) => [holders[k], c]));
   return {
-    id: String(now), way, mode, limit: mode === 'timed' ? limit : null, practice, startedAt: now, endedAt: null, away: false,
+    id: String(now), way, ...(start ? { start } : {}), ...(part ? { part } : {}), trail: [], mode, limit: mode === 'timed' ? limit : null, practice, startedAt: now, endedAt: null, away: false,
     items: best.hand.map((i, k) => ({ ...row(i), ...(letterFor[k] ? { letter: letterFor[k] } : {}) })),
     puzzles: puzzles.map((i) => ({ ...row(i), solvedAt: null, hints: 0 })),
     mystery: shuffled(MYSTERY.filter((i) => open(i) && !spoilt.includes(i.id))).slice(0, 2).map((i, k) => ({ ...row(i), after: UNLOCK[k] })),
@@ -123,11 +134,12 @@ export function medals(h) {
 }
 export const medal = (h, now) => (h.limit ? medals(h).filter((m) => score(h, now) >= m.at).pop()?.name ?? null : null);
 
-export function find(h, id, now) {
+export function find(h, id, now, where = null) {
   if (h.endedAt || (h.limit && now >= cutoff(h))) return false;
   const it = all(h).find((i) => i.id === id);
   if (!it || it.foundAt || !isOpen(h, id) || (ALL[id].kind && !it.solvedAt)) return false;
   it.foundAt = now;
+  if (where) it.where = [round(where.lat), round(where.lng)];
   return true;
 }
 // Capitals, spaces, punctuation and a leading "the" or "a" never make an answer wrong.
@@ -160,7 +172,7 @@ export function swap(h, id) {
   return s.id;
 }
 export function finish(h, now, away = false) {
-  if (!h.endedAt) { h.endedAt = h.limit ? Math.min(now, cutoff(h)) : now; h.away = !!h.limit && away; }
+  if (!h.endedAt) { h.endedAt = h.limit ? Math.min(now, cutoff(h)) : now; h.away = !!h.limit && away; if (h.trail) h.trail = simplify(h.trail); }
   return h;
 }
 
@@ -177,6 +189,49 @@ export const far = (m) => { const y = m * 1.09361; return y < 1000 ? `${Math.max
 // Minutes back to the finish. Paths bend, so allow a third more than the straight line. Longer trips on a
 // drive hunt are by car, at a slow average speed with ten minutes for traffic and parking.
 export function timeBack(pos, h) {
-  const c = course(h), d = distance(pos, c.start);
+  const c = course(h), d = distance(pos, startOf(h));
   return c.drive && d > 1200 ? Math.ceil((d * 1.5) / 500) + 10 : Math.ceil((d * 1.35) / c.pace);
+}
+
+// Where they went: [latitude, longitude, seconds since the start]. Points are only added while the app is on screen.
+const round = (x) => Math.round(x * 1e5) / 1e5, at = (p) => ({ lat: p[0], lng: p[1] });
+const STEP = 15, GOOD = 50, GAP = 120; // metres apart, metres of accuracy, seconds without a point
+export function track(h, p, accuracy, now) {
+  if (h.endedAt || !(accuracy <= GOOD)) return false;
+  h.trail ??= [];
+  const last = h.trail.at(-1);
+  if (last && distance(at(last), p) < Math.max(STEP, accuracy / 2)) return false;
+  h.trail.push([round(p.lat), round(p.lng), Math.round((now - h.startedAt) / 1000)]);
+  return true;
+}
+// Pieces of the path. gap: nothing was recorded in between, so the line is only a guess.
+export function pieces(trail = []) {
+  const out = [];
+  trail.forEach((p, k) => {
+    const q = trail[k - 1], gap = !!q && p[2] - q[2] > GAP && distance(at(q), at(p)) > 100;
+    if (gap) out.push({ gap, points: [q, p] });
+    if (!q || gap) out.push({ gap: false, points: [p] }); else out.at(-1).points.push(p);
+  });
+  return out.filter((x) => x.points.length > 1);
+}
+export const length = (points) => points.reduce((s, p, k) => s + (k ? distance(at(points[k - 1]), at(p)) : 0), 0);
+// Drop points that add nothing to the shape, so finished hunts stay small. Points around a gap are kept.
+export function simplify(trail, off = 6) {
+  const keep = new Set([0, trail.length - 1]);
+  trail.forEach((p, k) => { if (k && p[2] - trail[k - 1][2] > GAP) keep.add(k - 1).add(k); });
+  const scale = Math.cos((trail[0]?.[0] ?? 0) * Math.PI / 180), xy = (p) => [p[1] * scale * 111320, p[0] * 111320];
+  const ends = [...keep].filter((k) => k >= 0).sort((a, b) => a - b), todo = ends.slice(1).map((b, k) => [ends[k], b]);
+  while (todo.length) {
+    const [a, b] = todo.pop(), [ax, ay] = xy(trail[a]), [bx, by] = xy(trail[b]), len = Math.hypot(bx - ax, by - ay);
+    let far = 0, best = -1;
+    for (let k = a + 1; k < b; k++) {
+      const [x, y] = xy(trail[k]), t = len ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / len ** 2)) : 0;
+      const d = Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay));
+      if (d > far) { far = d; best = k; }
+    }
+    if (far > off) { keep.add(best); todo.push([a, best], [best, b]); }
+  }
+  // Long straight stretches keep a point a minute, so they aren't mistaken for gaps.
+  let last = -Infinity;
+  return trail.filter((p, k) => { const yes = keep.has(k) || p[2] - last >= 60; if (yes) last = p[2]; return yes; });
 }

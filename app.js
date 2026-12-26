@@ -8,11 +8,16 @@ const st = S.load();
 let view = { name: st.current ? 'list' : 'home' };
 let form = { way: 'walk', mode: 'timed', limit: 180, practice: false };
 let pos = null, near = null, posNote = '', heading = null, watch = null;
+let spotted = null;         // where they were when they tapped the camera
 let shot = null;            // the photo being judged: { id, blob, url }
 let urls = [];              // object URLs on the current screen
-let shareFiles = [], posAt = 0, sayTimer, offline = false, sure = '';
+let shareFiles = [], posAt = 0, posAcc = 0, sayTimer, offline = false, sure = '';
 
 const course = () => E.course(st.current ?? form); // the hunt being played, or the one being picked
+// Your own start is kept in this phone's storage and nowhere else.
+const OWN = { name: 'Your own start', detail: 'Saved on this phone' };
+const ownFor = (way) => (st.useOwn && st.own && E.fits(way, st.own) ? st.own : null);
+const start = () => { const own = st.current ? st.current.start : ownFor(form.way); return own ? { ...OWN, ...own } : course().start; };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' });
 const day = (t) => new Date(t).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/Los_Angeles' });
@@ -26,7 +31,7 @@ const box = (d) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 
 const dial = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#12402E"/><path d="M17 7L13.6 13.6L10.4 10.4Z" fill="#FF9A6C"/><path d="M7 17L10.4 10.4L13.6 13.6Z" fill="#fff"/></svg>';
 const key = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#12402E"/><circle cx="12" cy="9.5" r="3.5" fill="#FF9A6C"/><path d="M10.6 11.5L9 18H15L13.4 11.5Z" fill="#FF9A6C"/></svg>';
 const tiles = (l, more) => `<div class="tiles" role="img" aria-label="${l.length ? `Letters so far: ${l.join(', ')}` : 'No letters yet'}. ${more} still to find.">${l.map((c) => `<b>${c}</b>`).join('')}${'<b>?</b>'.repeat(more)}</div>`;
-const spot = (label, more = '', s = course().start) => `<div class="spot">${flag(40)}<div><small>${label}</small><b>${s.name}</b><span>${s.detail}</span>${more}</div></div>`;
+const spot = (label, more = '', s = start()) => `<div class="spot">${flag(40)}<div><small>${label}</small><b>${s.name}</b><span>${s.detail}</span>${more}</div></div>`;
 const h1 = (t) => `<h1 tabindex="-1" style="outline:0">${t}</h1>`;
 
 function timeText(h) {
@@ -62,29 +67,31 @@ const screens = {
     const why = { dark: 'Hunts run in daylight. You can still try one out at home.', sunset: `Sunset is at ${clock(E.sunset(now))}. ${form.mode === 'timed' ? 'Pick a shorter hunt or start earlier.' : 'There is not enough daylight left to start.'}` }[prob];
     const pick = (name, opts, cur) => `<div class="pick">${opts.map(([v, t, off]) => `<label><input type="radio" name="${name}" value="${v}" ${String(cur) === String(v) ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${t}</span></label>`).join('')}</div>`;
     return `<div class="hero">${flag(48)}<div><small>${day(now)}</small>${h1('Today’s hunt')}</div></div><div class="pad">
-<fieldset><legend>How are you getting around?</legend>${pick('way', Object.entries(COURSES).map(([k, x]) => [k, x.name]), form.way)}<p class="mut" style="padding-top:6px">${c.about}</p></fieldset>
+<fieldset><legend>How are you getting around?</legend>${pick('way', Object.entries(COURSES).map(([k, x]) => [k, x.name]), form.way)}<p class="mut" style="padding-top:6px">${ownFor(form.way) ? c.own.about : c.about}</p></fieldset>
 <fieldset><legend>With a clock, or without?</legend>${pick('mode', [['timed', 'Timed'], ['relaxed', 'Relaxed']], form.mode)}</fieldset>
 ${form.mode === 'timed' ? `<fieldset><legend>How long have you got?</legend>${pick('limit', c.limits.map((l) => [l, `${l / 60} hours`]), form.limit)}<p class="mut" style="padding-top:6px">${count(form.limit)}</p></fieldset>` : '<p>No medals and nothing lost for time. Finish whenever you like.</p>'}
-${spot('Start and finish', `<a href="${course().start.map}" target="_blank" rel="noopener">Open in Maps</a>`)}
-<p class="mut">${esc(course().start.parking)}</p>
+${c.own ? `<fieldset><legend>Where do you start and finish?</legend>${pick('own', [['no', 'Usual spot'], ['yes', 'My own spot']], st.useOwn ? 'yes' : 'no')}</fieldset>` : ''}
+${c.own && st.useOwn && !ownFor(form.way) ? `<div class="box"><b>${st.own ? 'Your spot is too far away for this one' : 'Set your own start'}</b>${st.own ? `This ${c.label} would get too long from there. Use the usual spot, or save a closer one.` : 'Stand where you want to start and finish, then tap the button. It is saved only on this phone.'}</div><button class="alt" data-act="saveOwn">Use where I am now</button>`
+  : `${spot('Start and finish', start().map ? `<a href="${start().map}" target="_blank" rel="noopener">Open in Maps</a>` : '')}
+${start().parking ? `<p class="mut">${esc(start().parking)}</p>` : sure === 'own' ? '<div class="box y">Replace your saved start with where you are standing now?</div><button class="alt" data-act="saveOwn">Yes, use this spot</button><button class="link" data-act="dropOwn">Forget my spot</button>' : '<button class="link" data-act="changeOwn">Change or forget my spot</button>'}`}
 ${form.mode === 'timed' && best != null ? `<p>Best ${form.limit / 60} hour ${c.label} so far: <b>${best}</b></p>` : ''}
 ${form.practice ? '<div class="box y"><b>Trying it out</b>This hunt ignores daylight and opening hours, and won’t count towards your best score.</div>' : ''}
 ${why ? `<div class="box y">${why}</div>` : ''}
-<div class="end"><button data-act="start" ${prob ? 'disabled' : ''}>${form.practice ? 'Start a try-out' : form.mode === 'timed' ? `Start the ${form.limit / 60} hour hunt` : 'Start a relaxed hunt'}</button>
+<div class="end"><button data-act="start" ${prob || (c.own && st.useOwn && !ownFor(form.way)) ? 'disabled' : ''}>${form.practice ? 'Start a try-out' : form.mode === 'timed' ? `Start the ${form.limit / 60} hour hunt` : 'Start a relaxed hunt'}</button>
 <button class="link" data-act="practice">${form.practice ? 'Back to a real hunt' : 'Try it out at home'}</button>
 ${st.history.length ? '<button class="link" data-act="history">Past hunts and photos</button>' : ''}
 <p class="mut" id="ready">${readyText()}</p></div></div>`;
   },
   rules() {
     return `<div class="hero">${flag(48)}<div>${h1('Before you go')}</div></div><div class="pad"><div class="box"><b>You two are in charge</b>These places were checked from published sources, not in person. Things close, move and change.</div>
-<p>Obey posted signs. Stay on public paths and sidewalks, and cross at signals.</p><p>If something looks closed, private or unsafe, skip it or swap it.</p><p>Don’t climb, pick or move anything, and keep strangers out of your photos.</p><p>Look up from the phone when you move.</p>${course().rules.length ? `<div class="box"><b>On this ${course().label}</b>${course().rules.map((t) => `<p>${t}</p>`).join('')}</div>` : ''}
-<div class="box"><b>Your location</b>The phone will ask to use it, for directions and the way back. It stays on this phone. You can say no and still play.</div>
+<p>Obey posted signs. Stay on public paths and sidewalks, and cross at signals.</p><p>If something looks closed, private or unsafe, skip it or swap it.</p><p>Don’t climb, pick or move anything, and keep strangers out of your photos.</p><p>Look up from the phone when you move.</p>${rules().length ? `<div class="box"><b>On this ${course().label}</b>${rules().map((t) => `<p>${t}</p>`).join('')}</div>` : ''}
+<div class="box"><b>Your location</b>The phone will ask to use it, for directions, the way back and a map of where you went. It all stays on this phone. You can say no and still play.</div>
 <div class="end"><button data-act="toStart">Next: go to the start</button><button class="alt" data-act="home">Not yet</button></div></div>`;
   },
   begin() {
     const away = pos && !form.practice && !near;
-    return `<div class="hero">${flag(48)}<div><small>${form.mode === 'timed' ? `${form.limit / 60} hour hunt` : 'Relaxed hunt'}</small>${h1('Go to the start')}</div></div><div class="pad">${spot('Start here', `<a href="${course().start.map}" target="_blank" rel="noopener">Open in Maps</a>`)}
-${form.practice ? '<p>On a real hunt you would go here first. For a try-out, just start.</p>' : near ? '<div class="box"><b>You’re at the start</b></div>' : `<div class="way" id="way">${pos ? way(course().start) : ''}</div>`}
+    return `<div class="hero">${flag(48)}<div><small>${form.mode === 'timed' ? `${form.limit / 60} hour hunt` : 'Relaxed hunt'}</small>${h1('Go to the start')}</div></div><div class="pad">${spot('Start here', start().map ? `<a href="${start().map}" target="_blank" rel="noopener">Open in Maps</a>` : '')}
+${form.practice ? '<p>On a real hunt you would go here first. For a try-out, just start.</p>' : near ? '<div class="box"><b>You’re at the start</b></div>' : `<div class="way" id="way">${pos ? way(start()) : ''}</div>`}
 <p>${form.mode === 'timed' ? `The clock starts when you tap the button. Be back at this same spot before it runs out. Finishing anywhere else costs ${E.AWAY_COST} points.` : 'There is no clock. This is also the finish, but you can stop anywhere.'}</p>
 <div class="end"><button data-act="agree" class="${away ? 'alt' : ''}">${away ? 'Start from here anyway' : form.mode === 'timed' ? 'Start the clock' : 'Start the hunt'}</button><button class="link" data-act="home">Cancel</button></div></div>`;
   },
@@ -95,7 +102,7 @@ ${form.practice ? '<p>On a real hunt you would go here first. For a try-out, jus
       : near ? '<div class="box"><b>You made it back</b></div><button data-act="endHere">Finish the hunt</button>'
       : `<div class="box y"><b>You’re not at the finish yet</b>Finishing here costs ${E.AWAY_COST} points.</div>${lose}`;
     return `${top(h)}<div class="pad"><button class="link" data-act="list" style="width:auto;align-self:flex-start;padding:0">Back to the list</button>${h1('The finish')}${spot('Finish here')}
-${known && near ? '' : `<div class="way" id="way">${pos ? way(course().start) : ''}</div>`}${known || !h.limit ? '' : '<p class="mut">Your phone can’t tell if you are there, so it’s up to you to be honest.</p>'}
+${known && near ? '' : `<div class="way" id="way">${pos ? way(start()) : ''}</div>`}${known || !h.limit ? '' : '<p class="mut">Your phone can’t tell if you are there, so it’s up to you to be honest.</p>'}
 <p id="back" class="mut">${turnBack(h)}</p><div class="end">${btns}</div></div>`;
   },
   list() {
@@ -103,14 +110,14 @@ ${known && near ? '' : `<div class="way" id="way">${pos ? way(course().start) : 
     const row = (i, m) => {
       const it = ALL[i.id], d = !!i.foundAt;
       if (!E.isOpen(h, i.id)) return `<li><button disabled>${flag(24)}<span>Opens after ${E.opensAfter(h, i.id)} finds</span><b>${it.pts}</b></button></li>`;
-      const from = pos ?? course().start, sub = d ? (i.letter ? `<small>Letter ${i.letter}</small>` : '') : it.kind ? `<small>${it.kind === 'thread' ? `${E.letters(h).length} of ${E.letters(h).length + E.lettersLeft(h)} letters` : KINDS[it.kind]}${i.solvedAt ? ', solved' : ''}</small>` : it.at && !d ? `<small>${E.far(E.distance(from, it.at))} ${E.compass(E.bearing(from, it.at))}${pos ? '' : ' of the start'}</small>` : it.zone && !d ? `<small>${course().zones[it.zone]}</small>` : '';
+      const from = pos ?? start(), sub = d ? (i.letter ? `<small>Letter ${i.letter}</small>` : '') : it.kind ? `<small>${it.kind === 'thread' ? `${E.letters(h).length} of ${E.letters(h).length + E.lettersLeft(h)} letters` : KINDS[it.kind]}${i.solvedAt ? ', solved' : ''}</small>` : it.at && !d ? `<small>${E.far(E.distance(from, it.at))} ${E.compass(E.bearing(from, it.at))}${pos ? '' : ' of the start'}</small>` : it.zone && !d ? `<small>${course().zones[it.zone]}</small>` : '';
       return `<li><button data-act="item" data-id="${i.id}" class="${d ? 'done' : ''}">${d ? box(1) : it.kind ? key : it.at ? dial : m ? flag(24) : box(0)}<span>${esc(it.title)}${d ? '<span class="hid">, found</span>' : ''}${sub}</span><b>${it.pts}</b></button></li>`;
     };
     const spotIt = h.items.filter((i) => !ALL[i.id].at), compass = h.items.filter((i) => ALL[i.id].at);
     const group = (icon, name, note, l, m) => (l.length ? `<section><h2>${icon}${name}</h2><p class="mut">${note}</p><ul class="list">${l.map((i) => row(i, m)).join('')}</ul></section>` : '');
-    const back = pos && !(h.practice && E.timeBack(pos, h) > 60) ? (near ? 'You are at the finish spot.' : `${E.far(E.distance(pos, course().start))} ${E.compass(E.bearing(pos, course().start))}`) : course().start.detail;
+    const back = pos && !(h.practice && E.timeBack(pos, h) > 60) ? (near ? 'You are at the finish spot.' : `${E.far(E.distance(pos, start()))} ${E.compass(E.bearing(pos, start()))}`) : start().detail;
     return `${top(h)}${medalBar(h)}<div class="pad"><h1 class="hid" tabindex="-1">Your list</h1>
-<button class="spot" data-act="toFinish">${flag(40)}<div><small>${h.limit ? `Finish here by ${clock(E.deadline(h))}` : 'Start and finish'}</small><b>${course().start.name}</b><span>${back}</span></div><i aria-hidden="true">›</i></button>
+<button class="spot" data-act="toFinish">${flag(40)}<div><small>${h.limit ? `Finish here by ${clock(E.deadline(h))}` : 'Start and finish'}</small><b>${start().name}</b><span>${back}</span></div><i aria-hidden="true">›</i></button>
 <p id="back">${turnBack(h)}</p>
 ${group(box(0), 'Spot it', 'Use the clue to work out where to look.', spotIt)}
 ${group(dial, 'Follow the compass', 'We give you a direction and a distance. You find the way.', compass)}
@@ -151,6 +158,7 @@ ${sw ? (sure === 'swap' ? `<div class="box y">Swap this for another ${it.pts} po
 <div><div class="row"><span>Regular finds: ${n(h.items)}</span><b>${sum(h.items)}</b></div>${h.puzzles ? `<div class="row"><span>Puzzles: ${n(h.puzzles)}</span><b>${sum(h.puzzles)}</b></div>` : ''}<div class="row"><span>Mystery items: ${n(h.mystery)}</span><b>${sum(h.mystery)}</b></div>${late ? `<div class="row" style="color:var(--o)"><span>${late} minute${late > 1 ? 's' : ''} late</span><b>−${late * E.LATE_COST}</b></div>` : ''}${E.hintCost(h) ? `<div class="row" style="color:var(--o)"><span>Hints: ${E.hintCost(h) / E.HINT_COST}</span><b>−${E.hintCost(h)}</b></div>` : ''}${E.awayCost(h) ? `<div class="row" style="color:var(--o)"><span>Finished somewhere else</span><b>−${E.AWAY_COST}</b></div>` : ''}</div>
 ${next ? `<p>${next.name} was ${next.at - s} points away.</p>` : ''}${h.limit && !h.practice && best != null ? `<p>Best ${h.limit / 60} hour ${E.course(h).label} so far: <b>${best}</b></p>` : ''}
 ${missed.length ? `<div class="box"><b>The ones that got away</b>${missed.map((i) => esc(ALL[i.id].title)).join('. ')}.</div>` : ''}
+${map(h)}
 <div class="grid" id="grid"></div>
 <div class="end">${found ? '<button data-act="share">Save or share our photos</button><p class="mut">Phones can clear website data when space runs low, so save the ones you love.</p>' : ''}<button class="alt" data-act="home">Done</button>
 ${sure === 'delete' ? `<div class="box y">Delete this hunt, its score and its photos from this phone? This can’t be undone.</div><button data-act="delete">Yes, delete it</button>` : '<button class="link" data-act="delete">Delete this hunt</button>'}</div></div>`;
@@ -160,9 +168,38 @@ ${sure === 'delete' ? `<div class="box y">Delete this hunt, its score and its ph
   },
 };
 const count = (l) => { const z = E.SIZES[l]; return `${z[10] + z[20] + z[30]} things to find, ${z.puzzles} puzzle${z.puzzles > 1 ? 's' : ''} and 3 mysteries.`; };
+// Drawn from the hunt's own points. Nothing is fetched, so nobody else learns where they were.
+function map(h) {
+  const begin = E.startOf(h), pins = E.all(h).filter((i) => i.where).sort((a, b) => a.foundAt - b.foundAt), parts = E.pieces(h.trail);
+  if (!pins.length && !parts.length) return h.trail && !h.practice ? '<div class="box"><b>No map this time</b>The phone didn’t record where you were.</div>' : '';
+  const nearStart = [...pins.map((i) => i.where), ...(h.trail ?? [])].some((p) => E.distance(begin, { lat: p[0], lng: p[1] }) < 15000); // a try-out may be far away
+  const pts = [...(nearStart ? [[begin.lat, begin.lng]] : []), ...pins.map((i) => i.where), ...parts.flatMap((x) => x.points)];
+  const k = Math.cos((pts[0][0] * Math.PI) / 180), xs = pts.map((p) => p[1] * k), ys = pts.map((p) => p[0]), mid = (l) => (Math.min(...l) + Math.max(...l)) / 2;
+  const W = 350, H = 350, span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 0.0015), z = 270 / span, cx = mid(xs), cy = mid(ys);
+  const xy = (p) => [W / 2 + (p[1] * k - cx) * z, H / 2 - (p[0] - cy) * z].map((v) => Math.round(v * 10) / 10);
+  const line = (l, extra) => `<polyline points="${l.map((p) => xy(p).join(',')).join(' ')}" fill="none" stroke="#12402E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+  const guess = 'stroke-dasharray="1 9" stroke-opacity=".6"';
+  // With no path at all, join the finds in order.
+  const path = parts.length ? parts.map((x) => line(x.points, x.gap ? guess : '')).join('') : line(pins.map((i) => i.where), guess);
+  let leads = ''; // short lines from a moved pin to its real place, drawn under all the pins
+  const taken = [], pin = (i, n) => { // move pins apart when finds are close together
+    const [x, y] = xy(i.where); let a = x, b = y;
+    for (let t = 0; t < 24 && taken.some(([u, v]) => Math.hypot(a - u, b - v) < 23); t++) { const r = 24 + 12 * Math.floor(t / 8), g = (t % 8) * Math.PI / 4; a = Math.min(W - 14, Math.max(14, x + r * Math.cos(g))); b = Math.min(H - 14, Math.max(14, y + r * Math.sin(g))); }
+    taken.push([a, b]);
+    if (a !== x || b !== y) leads += `<path d="M${x} ${y}L${a} ${b}" stroke="#B5431A" stroke-width="2"/><circle cx="${x}" cy="${y}" r="3" fill="#B5431A"/>`;
+    return `<circle cx="${a}" cy="${b}" r="12" fill="#B5431A" stroke="#fff" stroke-width="2"/><text x="${a}" y="${b + 5}" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">${n + 1}</text>`;
+  };
+  const steps = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10], px = z / 111320 * 1609.34, bar = steps.filter((m) => m * px <= 120).pop() ?? 0.05;
+  const [sx, sy] = xy([begin.lat, begin.lng]); if (nearStart) taken.push([sx, sy]);
+  const pinArt = pins.map(pin).join(''), walked = parts.filter((x) => !x.gap).reduce((s, x) => s + E.length(x.points), 0), gaps = parts.some((x) => x.gap);
+  return `<section><h2>Where you went</h2><svg class="map" role="img" aria-label="Map of your route with ${pins.length} finds" viewBox="0 0 ${W} ${H}" font-family="Barlow,sans-serif"><rect width="${W}" height="${H}" rx="12" fill="#EDF2E7"/>${path}${nearStart ? `<g transform="translate(${sx - 12} ${sy - 12})">${flag(24)}</g>` : ''}${leads}${pinArt}<path d="M326 34V14M320 21L326 13L332 21" fill="none" stroke="#17241D" stroke-width="2.5"/><text x="326" y="50" text-anchor="middle" font-size="14" font-weight="700" fill="#17241D">N</text><path d="M14 330V336H${14 + bar * px}V330" fill="none" stroke="#17241D" stroke-width="2"/><text x="14" y="324" font-size="13" fill="#17241D">${bar} mile${bar > 1 ? 's' : ''}</text></svg>
+${walked > 100 ? `<p><b>${(walked / 1609.34).toFixed(1)} miles</b> recorded.${gaps ? ' Dotted lines are stretches the phone missed, because the app wasn’t on screen.' : ''}</p>` : parts.length ? '' : '<p class="mut">Dotted lines join your finds in order. The path between them wasn’t recorded.</p>'}
+${pins.length ? `<ol class="pins">${pins.map((i) => `<li>${esc(ALL[i.id].title)}</li>`).join('')}</ol>` : ''}<p class="mut">This map stays on this phone. It isn’t included when you share photos.</p></section>`;
+}
 const readyText = () => (offline ? 'Saved on this phone. It will work without signal.' : 'Keep this open for a moment so it can save for use without signal.');
 const bestFor = (way, limit) => { const l = st.history.filter((h) => !h.practice && E.course(h) === E.course({ way }) && h.limit === limit && limit); return l.length ? Math.max(...l.map((h) => E.score(h, h.endedAt))) : null; };
 function clockHour(it) { const wk = ['Sat', 'Sun'].includes(new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/Los_Angeles' })); const c = (wk ? it.hours.weekend : it.hours.weekday)[1]; return `${c > 12 ? c - 12 : c} ${c >= 12 ? 'PM' : 'AM'}`; }
+const rules = () => [...(ownFor(form.way) ? course().own.rules ?? [] : []), ...course().rules];
 function puzzle(h, it, got) {
   const back = '<button class="link" data-act="list" style="width:auto;align-self:flex-start;padding:0">Back to the list</button>', hints = it.hints.slice(0, got.hints), zone = it.zone && (it.kind !== 'thread' || got.solvedAt) ? `<p class="mut">${course().zones[it.zone]}</p>` : '';
   const head = `${top(h)}<div class="pad">${back}<p class="tag">${key} ${it.kind === 'thread' ? 'Mystery' : KINDS[it.kind]}</p>${h1(esc(it.title))}${zone}`;
@@ -174,9 +211,9 @@ ${it.at ? `<div class="way" id="way">${way(it)}</div>` : ''}${hints.map((t, i) =
 <div class="end">${got.hints >= it.hints.length ? '' : sure === 'hint' ? `<div class="box y">${got.hints === it.hints.length - 1 ? 'See the answer' : 'Open a hint'} for ${E.HINT_COST} points?</div><button class="alt" data-act="hint">Yes, show me</button>` : `<button class="link" data-act="hint">${got.hints === it.hints.length - 1 ? 'Give up and see the answer' : got.hints ? 'Get another hint' : 'Get a hint'}, ${E.HINT_COST} points</button>`}<p class="mut">Wrong guesses are free. Worth ${it.pts} points.</p></div></div>`;
 }
 function way(it) {
-  const to = it.at ?? it, from = pos ?? course().start, d = E.distance(from, to), b = E.bearing(from, to), turn = heading == null ? b : b - heading;
+  const to = it.at ?? it, from = pos ?? start(), d = E.distance(from, to), b = E.bearing(from, to), turn = heading == null ? b : b - heading;
   const canAsk = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && heading == null;
-  const note = pos ? (heading == null ? 'North is at the top of the dial.' : 'Hold the phone flat. The arrow points the way.') : `Measured from ${course().from}. ${posNote}`;
+  const note = pos ? (heading == null ? 'North is at the top of the dial.' : 'Hold the phone flat. The arrow points the way.') : `Measured from ${st.current?.start ? 'your own start' : course().from}. ${posNote}`;
   return `<svg role="img" aria-label="Arrow pointing ${E.compass(b)}" viewBox="0 0 290 290"><circle cx="145" cy="145" r="138" fill="#fff" stroke="#12402E" stroke-width="5"/><g transform="rotate(${heading == null ? 0 : -heading} 145 145)" font-family="Barlow,sans-serif" font-weight="700" font-size="22" fill="#17241D" text-anchor="middle"><path d="M145 14V30M145 260V276M14 145H30M260 145H276" stroke="#12402E" stroke-width="3"/><text x="145" y="54">N</text><text x="145" y="252">S</text><text x="46" y="153">W</text><text x="244" y="153">E</text></g><g transform="rotate(${turn} 145 145)"><path d="M145 60L170 150H120Z" fill="#E8602C"/><path d="M145 60L170 150H145Z" fill="#B5431A"/><path d="M120 150H170L145 212Z" fill="#B9C4BC"/></g><circle cx="145" cy="145" r="8" fill="#17241D"/></svg>
 ${pos && d < 25 ? '<div class="big">Very close</div><div>Look around you.</div>' : `<div class="big">${E.far(d)}</div><div>${E.compass(b)}, in a straight line</div>`}<p class="mut">${note}</p>${canAsk ? '<button class="alt" data-act="compass">Turn on the compass</button>' : ''}`;
 }
@@ -216,15 +253,16 @@ function drawWay() {
   const w = document.getElementById('way');
   if (!w || w.contains(document.activeElement)) return;
   if (view.name === 'item') w.innerHTML = way(ALL[view.id]);
-  else if (pos) w.innerHTML = way(course().start);
+  else if (pos) w.innerHTML = way(start());
 }
 function locate() {
   if (watch != null || !navigator.geolocation || !(st.current || view.name === 'begin')) return;
   watch = navigator.geolocation.watchPosition(
     (p) => {
       const was = near;
-      pos = { lat: p.coords.latitude, lng: p.coords.longitude }; posNote = ''; posAt = Date.now();
-      near = E.distance(pos, course().start) - Math.min(p.coords.accuracy || 0, 100) <= E.NEAR;
+      pos = { lat: p.coords.latitude, lng: p.coords.longitude }; posNote = ''; posAt = Date.now(); posAcc = p.coords.accuracy;
+      if (st.current && E.track(st.current, pos, p.coords.accuracy, posAt) && st.current.trail.length % 5 === 0) persist();
+      near = E.distance(pos, start()) - Math.min(p.coords.accuracy || 0, 100) <= E.NEAR;
       if (was !== near && (view.name === 'begin' || view.name === 'finish')) draw(); else drawWay();
       tick();
     },
@@ -254,24 +292,39 @@ const acts = {
   home() { stopLocate(); pos = near = null; go('home'); },
   toStart() { go('begin'); if (!form.practice) locate(); }, toFinish: () => go('finish'),
   endHere: () => end(false), endAway() { if (sure !== 'away') { sure = 'away'; say(`Tap again to finish and lose ${E.AWAY_COST} points.`); } else end(true); },
+  changeOwn() { sure = 'own'; draw(); },
+  dropOwn() { st.own = null; st.useOwn = false; persist(); sure = ''; draw(); say('Your spot is forgotten. Past hunts still have theirs until you delete them.'); },
+  saveOwn(b) {
+    if (!navigator.geolocation) return say('This phone can’t share its location.');
+    b.disabled = true; say('Finding where you are.');
+    navigator.geolocation.getCurrentPosition((p) => {
+      if (view.name !== 'home') return;
+      const here = { lat: p.coords.latitude, lng: p.coords.longitude };
+      b.disabled = false;
+      if (p.coords.accuracy > 60) return say('The phone isn’t sure where you are yet. Step outside and try again.');
+      if (!E.fits(form.way, here)) return say(`That is too far away. This ${course().label} would get too long from here.`);
+      st.own = here; persist(); sure = ''; draw(); say('Saved on this phone.');
+    }, (e) => { b.disabled = false; say(e.code === 1 ? 'Location is off for this site. Turn it on in your phone’s settings.' : 'Couldn’t find where you are. Please try again.'); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  },
   practice() { form.practice = !form.practice; draw(); },
   start() { if (!form.practice && E.startProblem(form.mode, form.limit, Date.now())) return draw(); go('rules'); },
   agree() {
     if (!form.practice && E.startProblem(form.mode, form.limit, Date.now())) return go('home');
-    st.current = E.deal({ ...form, now: Date.now(), history: st.history });
+    st.current = E.deal({ ...form, own: ownFor(form.way), now: Date.now(), history: st.history });
+    if (pos) E.track(st.current, pos, posAcc, Date.now()); // the first point of the path
     if (!persist()) { st.current = null; return; }
     navigator.storage?.persist?.().catch(() => {});
     locate(); go('list');
   },
   item: (b) => go('item', { id: b.dataset.id }), open: (b) => go('result', { id: b.dataset.id }),
-  camera() { camera.value = ''; camera.click(); },
+  camera() { spotted = pos; camera.value = ''; camera.click(); },
   discard() { const id = shot.id; clearShot(); go('item', { id }); },
   async accept(b) {
     b.disabled = true;
     const h = st.current, { id, blob } = shot, now = Date.now();
     const before = h.mystery.filter((i) => E.isOpen(h, i.id)).length;
     try { await S.putPhoto(h.id, id, blob); } catch { b.disabled = false; return say('The photo would not save. Free up some space and try again.'); }
-    if (st.current !== h || !E.find(h, id, now)) { clearShot(); return st.current && go('list'); }
+    if (st.current !== h || !E.find(h, id, now, spotted ?? pos)) { clearShot(); return st.current && go('list'); }
     persist(); clearShot();
     const opened = h.mystery.filter((i) => E.isOpen(h, i.id));
     if (opened.length > before) { go('mystery', { id: opened.at(-1).id }); if (letter(h, id)) say(letter(h, id).trim()); return; }
@@ -313,7 +366,7 @@ app.addEventListener('submit', (e) => {
 });
 app.addEventListener('change', (e) => {
   const { name, value } = e.target;
-  if (name === 'way') { form.way = value; if (!course().limits.includes(form.limit)) form.limit = 180; } else if (name === 'mode') form.mode = value; else if (name === 'limit') form.limit = +value; else return;
+  if (name === 'way') { form.way = value; if (!course().limits.includes(form.limit)) form.limit = 180; } else if (name === 'own') { st.useOwn = value === 'yes'; sure = ''; persist(); } else if (name === 'mode') form.mode = value; else if (name === 'limit') form.limit = +value; else return;
   draw(); app.querySelector(`input[name="${name}"][value="${value}"]`)?.focus();
 });
 camera.addEventListener('change', async () => {
@@ -321,7 +374,7 @@ camera.addEventListener('change', async () => {
   say('Getting your photo ready.');
   try { const blob = await S.shrink(f); clearShot(); shot = { id, blob, url: URL.createObjectURL(blob) }; sayBox.textContent = ''; go('judge'); } catch { say('That photo could not be opened. Please try again.'); }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopLocate(); else { tick(); locate(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stopLocate(); if (st.current) persist(); } else { tick(); locate(); } });
 setInterval(tick, 1000);
 
 if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') listenCompass();
