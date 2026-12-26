@@ -2,7 +2,7 @@
 
 A phone website that gives two people a scavenger hunt in Central Park and downtown San Mateo. Photos, scores and location stay on the phone.
 
-- `data.js`: the hunt items, with the source and check date for each place
+- `data.js`: the hunt items, with the source and check date for each place, and coordinates for compass items
 - `engine.js`: the game rules
 - `app.js`, `style.css`: the screens
 - `store.js`: saving on the phone

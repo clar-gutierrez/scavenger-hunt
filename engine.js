@@ -1,9 +1,14 @@
 // Game rules, with no screen or storage code, so they can be tested on their own.
-import { ITEMS, MYSTERY, SPARES, SKIP_IN_2_HOURS, ALL, START } from './data.js';
+import { ITEMS, MYSTERY, ALL, START } from './data.js';
 
 export const MIN = 60000;
 export const LATE_COST = 5;
 export const LATE_MAX = 30;
+export const AWAY_COST = 50; // finishing a timed hunt somewhere other than the finish
+export const NEAR = 100;     // metres that count as being there
+const UNLOCK = [4, 7];       // finds needed to open each mystery item
+// How many 10, 20 and 30 point items each hunt gets, and how many should use the compass.
+const SIZES = { 120: { 10: 4, 20: 3, 30: 1, compass: 1 }, 180: { 10: 4, 20: 4, 30: 2, compass: 2 }, 240: { 10: 4, 20: 5, 30: 3, compass: 2 } };
 const TZ = 'America/Los_Angeles';
 
 function local(t) {
@@ -43,22 +48,35 @@ export function startProblem(mode, limit, now) {
   return '';
 }
 
-export function deal({ mode, limit, now, seen = [], practice = false }) {
-  const hours = mode === 'timed' ? limit / 60 : 4;
-  let list = ITEMS.slice();
-  if (mode === 'timed' && limit === 120) list = list.filter((i) => !SKIP_IN_2_HOURS.includes(i.id));
-  const spares = SPARES.slice().sort((a, b) => seen.includes(a.id) - seen.includes(b.id));
-  const items = list.map((item) => {
-    const closed = !practice && openHours(item, now, hours) < 0.75;
-    const old = seen.includes(item.id) && !item.at;
-    if (!closed && !old) return item;
-    const k = spares.findIndex((s) => s.pts === item.pts && (closed || !seen.includes(s.id)));
-    return k < 0 ? item : spares.splice(k, 1)[0];
-  });
+// Things found before come back last, and things dealt but not found come back second to last.
+export function ranks(history) {
+  const r = {};
+  for (const h of history) {
+    if (h.practice) continue;
+    for (const id of h.swapped ?? []) r[id] = Math.max(r[id] ?? 0, 1);
+    for (const i of [...h.items, ...h.mystery]) r[i.id] = Math.max(r[i.id] ?? 0, i.foundAt ? 3 : 1);
+  }
+  return r;
+}
+export function deal({ mode, limit, now, history = [], practice = false, random = Math.random }) {
+  const size = SIZES[mode === 'timed' ? limit : 180], hours = mode === 'timed' ? limit / 60 : 4, rank = ranks(history);
+  const usable = ITEMS.filter((i) => (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120));
+  const shuffled = (list) => list.map((i) => [(rank[i.id] ?? 0) * 10 + random(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  let best = null;
+  for (let n = 0; n < 300; n++) { // deal many hands and keep the freshest, best mixed one
+    const groups = [10, 20, 30].map((p) => shuffled(usable.filter((i) => i.pts === p)));
+    if (n % 2) groups.forEach((g, k) => { const j = g.findIndex((i, x) => i.at && x >= size[(k + 1) * 10]); if (j > 0 && random() < 0.5) g.unshift(...g.splice(j, 1)); });
+    const hand = groups.flatMap((g, k) => g.slice(0, size[(k + 1) * 10]));
+    const compass = hand.filter((i) => i.at).length, anywhere = hand.filter((i) => i.anywhere).length;
+    const cost = hand.reduce((s, i) => s + (rank[i.id] ?? 0) * 100, 0) + Math.max(0, size.compass - compass) * 250 + Math.max(0, compass - 3) * 40 + Math.max(0, Math.abs(anywhere - hand.length * 0.35) - 1) * 10;
+    if (!best || cost < best.cost) best = { cost, hand, spares: groups.map((g, k) => g.slice(size[(k + 1) * 10]).map((i) => i.id)) };
+  }
+  const row = (i) => ({ id: i.id, foundAt: null });
   return {
-    id: String(now), mode, limit: mode === 'timed' ? limit : null, practice, startedAt: now, endedAt: null,
-    items: items.map((i) => ({ id: i.id, foundAt: null })),
-    mystery: MYSTERY.map((i) => ({ id: i.id, foundAt: null })),
+    id: String(now), mode, limit: mode === 'timed' ? limit : null, practice, startedAt: now, endedAt: null, away: false,
+    items: best.hand.map(row),
+    mystery: shuffled(MYSTERY).slice(0, 2).map((i, k) => ({ ...row(i), after: UNLOCK[k] })),
+    spares: { 10: best.spares[0], 20: best.spares[1], 30: best.spares[2] },
     swapped: [],
   };
 }
@@ -67,7 +85,8 @@ const all = (h) => [...h.items, ...h.mystery];
 export const finds = (h) => all(h).filter((i) => i.foundAt).length;
 export const available = (h) => all(h).reduce((s, i) => s + ALL[i.id].pts, 0);
 export const earned = (h) => all(h).reduce((s, i) => s + (i.foundAt ? ALL[i.id].pts : 0), 0);
-export const isOpen = (h, id) => !(ALL[id].after > finds(h)) || !!all(h).find((i) => i.id === id)?.foundAt;
+export const opensAfter = (h, id) => { const k = h.mystery.findIndex((i) => i.id === id); return k < 0 ? 0 : h.mystery[k].after ?? UNLOCK[k]; };
+export const isOpen = (h, id) => finds(h) >= opensAfter(h, id) || !!all(h).find((i) => i.id === id)?.foundAt;
 export const deadline = (h) => (h.limit ? h.startedAt + h.limit * MIN : null);
 export const cutoff = (h) => (h.limit ? deadline(h) + LATE_MAX * MIN : null);
 
@@ -75,7 +94,8 @@ export function lateMinutes(h, now) {
   if (!h.limit) return 0;
   return Math.min(LATE_MAX, Math.max(0, Math.floor(((h.endedAt ?? now) - deadline(h)) / MIN)));
 }
-export const score = (h, now) => Math.max(0, earned(h) - lateMinutes(h, now) * LATE_COST);
+export const awayCost = (h) => (h.limit && h.away ? AWAY_COST : 0);
+export const score = (h, now) => Math.max(0, earned(h) - lateMinutes(h, now) * LATE_COST - awayCost(h));
 export function medals(h) {
   const t = available(h);
   return [['Bronze', 0.4], ['Silver', 0.6], ['Gold', 0.8]].map(([name, f]) => ({ name, at: Math.round((t * f) / 10) * 10 }));
@@ -92,8 +112,8 @@ export function find(h, id, now) {
 export function swapFor(h, id) {
   const it = h.items.find((i) => i.id === id);
   if (!it || it.foundAt || h.swapped.includes(id)) return null;
-  const used = [...h.items.map((i) => i.id), ...h.swapped];
-  return SPARES.find((s) => s.pts === ALL[id].pts && !used.includes(s.id)) ?? null;
+  const next = h.spares?.[ALL[id].pts]?.find((s) => !h.swapped.includes(s));
+  return next ? ALL[next] : null;
 }
 export function swap(h, id) {
   const s = swapFor(h, id);
@@ -102,8 +122,8 @@ export function swap(h, id) {
   h.swapped.push(id, s.id); // the replacement can't be swapped again
   return s.id;
 }
-export function finish(h, now) {
-  if (!h.endedAt) h.endedAt = h.limit ? Math.min(now, cutoff(h)) : now;
+export function finish(h, now, away = false) {
+  if (!h.endedAt) { h.endedAt = h.limit ? Math.min(now, cutoff(h)) : now; h.away = !!h.limit && away; }
   return h;
 }
 

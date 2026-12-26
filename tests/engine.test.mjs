@@ -1,49 +1,63 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../engine.js';
-import { ITEMS, MYSTERY, SPARES, ALL } from '../data.js';
+import { ITEMS, MYSTERY, ALL } from '../data.js';
 const T = Date.parse('2027-01-09T11:15:00-08:00'); // a Saturday
 const hunt = (o = {}) => E.deal({ mode: 'timed', limit: 180, now: T, ...o });
 
 test('collection is sound', () => {
-  const ids = [...ITEMS, ...MYSTERY, ...SPARES].map((i) => i.id);
+  const ids = [...ITEMS, ...MYSTERY].map((i) => i.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const i of Object.values(ALL)) { assert.ok(i.title && i.clue && i.counts); if (i.source) assert.ok(i.checked); if (i.at) assert.ok(E.distance(i.at, { lat: 37.5628, lng: -122.3222 }) < 1000); }
 });
 test('medals for a 280 point hunt', () => { const h = hunt(); assert.equal(E.available(h), 280); assert.deepEqual(E.medals(h).map((m) => m.at), [110, 170, 220]); });
-test('2 hour hunt is shorter', () => { const h = hunt({ limit: 120 }); assert.equal(h.items.length, 8); assert.equal(E.available(h), 230); });
+const same = (a, b) => a.filter((x) => b.includes(x));
+const ids = (h) => [...h.items, ...h.mystery].map((i) => i.id);
+const end = (h) => { h.items.concat(h.mystery).forEach((i) => (i.foundAt = T)); return E.finish(h, T + 1); };
+test('longer hunts have more to find', () => {
+  for (let k = 0; k < 40; k++) for (const [limit, n, pts, min] of [[120, 8, 230, 1], [180, 10, 280, 2], [240, 12, 330, 2]]) {
+    const h = hunt({ limit }), c = h.items.filter((i) => ALL[i.id].at).length;
+    assert.equal(h.items.length, n); assert.equal(E.available(h), pts); assert.equal(new Set(ids(h)).size, n + 2); assert.ok(c >= min && c <= 4, `${c} compass`);
+    if (limit === 120) assert.ok(!ids(h).includes('camp'));
+  }
+});
+test('three full 3 hour hunts in a row share nothing', () => {
+  for (let k = 0; k < 40; k++) { const past = []; for (let n = 0; n < 3; n++) { const h = hunt({ history: past }); assert.deepEqual(same(ids(h), past.flatMap(ids)), [], `hunt ${n + 1}`); past.push(end(h)); } }
+});
+test('try-outs do not use anything up', () => assert.deepEqual(E.ranks([end(hunt({ practice: true }))]), {}));
+test('finishing somewhere else costs 50, only on a timed hunt', () => {
+  const f = (o, away) => { const h = hunt(o); h.items.forEach((i) => E.find(h, i.id, T)); return E.score(E.finish(h, T + 1, away), T + 1); };
+  assert.equal(f({}, false), 180); assert.equal(f({}, true), 130); assert.equal(f({ mode: 'relaxed' }, true), 180);
+});
 test('mystery items open after 4 and 7 finds', () => {
   const h = hunt();
-  assert.equal(E.find(h, 'pumphouse', T), false);
+  const [m1, m2] = h.mystery.map((i) => i.id);
+  assert.equal(E.find(h, m1, T), false);
   h.items.slice(0, 4).forEach((i) => assert.ok(E.find(h, i.id, T + 1)));
-  assert.ok(E.isOpen(h, 'pumphouse')); assert.ok(!E.isOpen(h, 'poster'));
-  E.find(h, 'pumphouse', T + 1); E.find(h, h.items[4].id, T + 1); assert.ok(!E.isOpen(h, 'poster'));
-  E.find(h, h.items[5].id, T + 1); assert.ok(E.isOpen(h, 'poster'));
-  assert.equal(E.find(h, 'pumphouse', T + 2), false, 'no double scoring');
+  assert.ok(E.isOpen(h, m1)); assert.ok(!E.isOpen(h, m2));
+  E.find(h, m1, T + 1); E.find(h, h.items[4].id, T + 1); assert.ok(!E.isOpen(h, m2));
+  E.find(h, h.items[5].id, T + 1); assert.ok(E.isOpen(h, m2));
+  assert.equal(E.find(h, m1, T + 2), false, 'no double scoring');
 });
 test('late cost, cutoff and floor', () => {
   const h = hunt(), d = E.deadline(h);
   h.items.forEach((i) => E.find(h, i.id, T + 1));
   assert.equal(E.score(h, d), 180); assert.equal(E.score(h, d + 2.5 * E.MIN), 170); assert.equal(E.score(h, d + 999 * E.MIN), 30);
-  assert.equal(E.find(h, 'pumphouse', E.cutoff(h)), false);
+  assert.equal(E.find(h, h.mystery[0].id, E.cutoff(h)), false);
   E.finish(h, d + 999 * E.MIN); assert.equal(h.endedAt, E.cutoff(h)); assert.equal(E.lateMinutes(h), 30);
   const e = hunt(); assert.equal(E.score(e, d + 20 * E.MIN), 0);
 });
-test('relaxed has no clock, penalty or medal', () => { const h = hunt({ mode: 'relaxed' }); E.find(h, 'giraffe', T); assert.equal(E.score(h, T + 1e9), 10); assert.equal(E.medal(h, T), null); assert.equal(E.deadline(h), null); });
+test('relaxed has no clock, penalty or medal', () => { const h = hunt({ mode: 'relaxed' }); E.find(h, h.items[0].id, T); assert.equal(E.score(h, T + 1e9), 10); assert.equal(E.medal(h, T), null); assert.equal(E.deadline(h), null); });
 test('garden is left out when closed', () => {
-  const has = (iso, o) => hunt({ now: Date.parse(iso), ...o }).items.some((i) => i.id === 'pagoda');
+  const has = (iso, o) => Array.from({ length: 60 }, () => hunt({ now: Date.parse(iso), ...o })).some((h) => [...ids(h), ...Object.values(h.spares).flat()].includes('pagoda'));
   assert.ok(has('2027-01-09T11:15:00-08:00')); assert.ok(!has('2027-01-09T15:30:00-08:00')); assert.ok(!has('2026-12-25T12:00:00-08:00'));
   assert.ok(has('2027-01-11T10:00:00-08:00')); assert.ok(has('2026-12-25T22:00:00-08:00', { practice: true }));
   assert.equal(E.available(hunt({ now: Date.parse('2026-12-25T12:00:00-08:00') })), 280);
 });
-test('found items are replaced next time, and none repeat', () => {
-  const h = hunt({ seen: ['giraffe', 'shadow', 'dog', 'poppy', 'pagoda', 'reflection'] }), ids = h.items.map((i) => i.id);
-  assert.ok(!ids.includes('giraffe') && !ids.includes('dog') && !ids.includes('poppy')); assert.equal(new Set(ids).size, 10); assert.equal(E.available(h), 280);
-});
 test('each item swaps once for the same points', () => {
-  const h = hunt(), n = E.swap(h, 'dog');
+  const h = hunt(), a = h.items.find((i) => ALL[i.id].pts === 20).id, n = E.swap(h, a);
   assert.equal(ALL[n].pts, 20); assert.equal(E.swap(h, n), null); assert.equal(E.available(h), 280);
-  E.find(h, 'roof', T); assert.equal(E.swap(h, 'roof'), null);
+  const b = h.items[0].id; E.find(h, b, T); assert.equal(E.swap(h, b), null);
 });
 test('sunset in San Mateo', () => {
   const near = (a, iso) => assert.ok(Math.abs(a - Date.parse(iso)) < 4 * E.MIN, new Date(a).toISOString());
