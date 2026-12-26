@@ -1,5 +1,5 @@
 // Game rules, with no screen or storage code, so they can be tested on their own.
-import { ITEMS, MYSTERY, ALL, START } from './data.js';
+import { ALL, START, COURSES } from './data.js';
 
 export const MIN = 60000;
 export const LATE_COST = 5;
@@ -9,6 +9,8 @@ export const NEAR = 100;     // metres that count as being there
 const UNLOCK = [4, 7];       // finds needed to open each mystery item
 // How many 10, 20 and 30 point items each hunt gets, and how many should use the compass.
 const SIZES = { 120: { 10: 4, 20: 3, 30: 1, compass: 1 }, 180: { 10: 4, 20: 4, 30: 2, compass: 2 }, 240: { 10: 4, 20: 5, 30: 3, compass: 2 } };
+const ZONE_MIN = 2;           // finds dealt in each part of a longer route
+export const course = (h) => COURSES[h?.way] ?? COURSES.walk; // hunts saved before runs existed were all walks
 const TZ = 'America/Los_Angeles';
 
 function local(t) {
@@ -58,7 +60,8 @@ export function ranks(history) {
   }
   return r;
 }
-export function deal({ mode, limit, now, history = [], practice = false, random = Math.random }) {
+export function deal({ way = 'walk', mode, limit, now, history = [], practice = false, random = Math.random }) {
+  const { items: ITEMS, mystery: MYSTERY, zones } = COURSES[way];
   const size = SIZES[mode === 'timed' ? limit : 180], hours = mode === 'timed' ? limit / 60 : 4, rank = ranks(history);
   const usable = ITEMS.filter((i) => (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120));
   const shuffled = (list) => list.map((i) => [(rank[i.id] ?? 0) * 10 + random(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
@@ -68,14 +71,15 @@ export function deal({ mode, limit, now, history = [], practice = false, random 
     if (n % 2) groups.forEach((g, k) => { const j = g.findIndex((i, x) => i.at && x >= size[(k + 1) * 10]); if (j > 0 && random() < 0.5) g.unshift(...g.splice(j, 1)); });
     const hand = groups.flatMap((g, k) => g.slice(0, size[(k + 1) * 10]));
     const compass = hand.filter((i) => i.at).length, anywhere = hand.filter((i) => i.anywhere).length;
-    const cost = hand.reduce((s, i) => s + (rank[i.id] ?? 0) * 100, 0) + Math.max(0, size.compass - compass) * 250 + Math.max(0, compass - 3) * 40 + Math.max(0, Math.abs(anywhere - hand.length * 0.35) - 1) * 10;
+    const cost = hand.reduce((s, i) => s + (rank[i.id] ?? 0) * 100, 0) + Math.max(0, size.compass - compass) * 250 + Math.max(0, compass - 3) * 40 + Math.max(0, Math.abs(anywhere - hand.length * 0.35) - 1) * 10
+      + Object.keys(zones).reduce((s, z) => s + Math.max(0, ZONE_MIN - hand.filter((i) => i.zone === z).length) * 150, 0);
     if (!best || cost < best.cost) best = { cost, hand, spares: groups.map((g, k) => g.slice(size[(k + 1) * 10]).map((i) => i.id)) };
   }
   const row = (i) => ({ id: i.id, foundAt: null });
   return {
-    id: String(now), mode, limit: mode === 'timed' ? limit : null, practice, startedAt: now, endedAt: null, away: false,
+    id: String(now), way, mode, limit: mode === 'timed' ? limit : null, practice, startedAt: now, endedAt: null, away: false,
     items: best.hand.map(row),
-    mystery: shuffled(MYSTERY).slice(0, 2).map((i, k) => ({ ...row(i), after: UNLOCK[k] })),
+    mystery: shuffled(MYSTERY.filter((i) => practice || openHours(i, now, hours) >= 0.75)).slice(0, 2).map((i, k) => ({ ...row(i), after: UNLOCK[k] })),
     spares: { 10: best.spares[0], 20: best.spares[1], 30: best.spares[2] },
     swapped: [],
   };
@@ -137,5 +141,9 @@ export function bearing(a, b) {
 }
 export const compass = (deg) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(deg / 45) % 8];
 export const far = (m) => { const y = m * 1.09361; return y < 1000 ? `${Math.max(10, Math.round(y / 10) * 10)} yards` : `${(m / 1609.34).toFixed(1)} miles`; };
-// Streets bend, so allow a third more than the straight line, at an easy 4.5 km an hour.
-export const walkBack = (pos) => Math.ceil((distance(pos, START) * 1.35) / 75);
+// Minutes back to the finish. Paths bend, so allow a third more than the straight line. Longer trips on a
+// drive hunt are by car, at a slow average speed with ten minutes for traffic and parking.
+export function timeBack(pos, h) {
+  const c = course(h), d = distance(pos, c.start);
+  return c.drive && d > 1200 ? Math.ceil((d * 1.5) / 500) + 10 : Math.ceil((d * 1.35) / c.pace);
+}

@@ -68,4 +68,103 @@ export const MYSTERY = [
   { id: 'oldphoto', pts: 50, title: 'A photo from 100 years ago', clue: 'Find an old building or tree, hide everything modern, and stand very seriously.', counts: 'Nothing in the photo gives away the year, except perhaps your shoes.', anywhere: true },
 ];
 
-export const ALL = Object.fromEntries([...ITEMS, ...MYSTERY].map((i) => [i.id, i]));
+// ---- Run: the Bay Trail between Coyote Point and Seal Point ----
+const CITY = 'https://cityofsanmateo.org/577/Trails', TRAIL = 'https://accessca.org/access-california/explore/explore-detail-view/?site_id=171', WIND = 'https://untilsuburbia.com/see-which-way-the-wind-blows', COYOTE = 'https://www.smcgov.org/parks/coyote-point-recreation-area';
+const AT_COYOTE = { weekday: [8, 24], weekend: [8, 24] }; // opens at 8, closes around sunset
+const run = (id, pts, title, clue, counts, more = {}) => ({ id, pts, title, clue, counts, ...(more.source ? { checked: '2026-12-26' } : { anywhere: true }), ...more });
+
+const RUN_ITEMS = [
+  run('r-creek', 10, 'A bridge no car can cross', 'It takes the Bay Trail over a creek, between Ryder Park and Seal Point.', 'The bridge is in the photo. Step to the side so bikes can pass.', { source: TRAIL }),
+  run('r-spin', 10, 'Metal that moves when nobody touches it', 'Seal Point is full of sculptures that wait for the wind.', 'A wind sculpture is in the photo, taken from the path.', { source: WIND, zone: 'seal' }),
+  run('r-bridge', 10, 'A bridge about seven miles long', 'It crosses the whole bay. You can see it from the trail without going near it.', 'One of you is pointing at it.', { source: TRAIL }),
+  run('r-marsh', 10, 'A path on legs', 'A boardwalk at Ryder Park goes out over the marsh.', 'The boardwalk is in the photo. Stay on it, and leave the birds in peace.', { source: 'https://www.cityofsanmateo.org/3333/Ryder-Park' }),
+  run('r-plane', 10, 'A plane on its way down', 'San Francisco’s airport is just up the bay.', 'The plane can be seen without zooming in on the photo.'),
+  run('r-wind', 10, 'Proof that the wind is blowing', 'You can’t photograph wind. Photograph what it does.', 'Someone who wasn’t there would believe you.'),
+  run('r-jump', 10, 'One of you off the ground', 'A small jump on flat ground is plenty.', 'Both feet are in the air.'),
+  run('r-vanish', 10, 'A path that disappears', 'Find a place where the trail shrinks to nothing in the distance.', 'You can’t see where the trail ends.'),
+  run('r-hill', 20, 'The top of a hill made of rubbish', 'Seal Point used to be a dump. Now it has one of the best views on the bay.', 'One of you is at the top with the view behind.', { source: CITY, zone: 'seal' }),
+  run('r-organ', 20, 'A musical instrument for the wind', 'One of the steel sculptures at Seal Point looks like an organ.', 'You both agree which one it is.', { source: WIND, zone: 'seal' }),
+  run('r-cymbals', 20, 'Cymbals for a giant', 'Look among the steel sculptures at Seal Point.', 'Both cymbals are in the photo, taken from the path.', { source: WIND, zone: 'seal' }),
+  run('r-toll', 20, 'A sign about a bridge that opened in 1929', 'It stands on a hill. Read it to find out what it cost to cross with a horse.', 'You can read the sign. If it has gone, a photo of the view from that spot counts.', { source: 'https://www.hmdb.org/m.asp?m=28727', zone: 'seal', at: { lat: 37.57467, lng: -122.30062 } }),
+  run('r-first', 20, 'A picture of life here before the city', 'Ryder Park has signs about the first people who lived beside this bay.', 'The picture on the sign can be seen.', { source: 'https://www.hmdb.org/m.asp?m=29549' }),
+  run('r-masts', 20, 'A forest with no leaves', 'These trunks are metal, and they float. Look at Coyote Point.', 'At least ten masts are in the photo, taken from the public path.', { source: COYOTE, zone: 'coyote', hours: AT_COYOTE }),
+  run('r-bark', 20, 'A tree that is losing its skin', 'A grove of eucalyptus covers the high ground at Coyote Point.', 'Peeling bark is in the photo. Look, but don’t pull.', { source: 'https://en.wikipedia.org/wiki/Coyote_Point_Recreation_Area', zone: 'coyote', hours: AT_COYOTE }),
+  run('r-prom', 20, 'A bench with planes to watch', 'The beach promenade at Coyote Point has a front row view.', 'One of you is on the bench or beside it, with the bay behind.', { source: COYOTE, zone: 'coyote', hours: AT_COYOTE }),
+  run('r-shadows', 20, 'Two runners made of shadow', 'You bring the runners. The sun does the rest.', 'Both shadows look like they are running.'),
+  run('r-tide', 20, 'The line where the tide stopped', 'The bay leaves a mark on the shore every day. You can see it from the trail.', 'You can both point to the line. Stay on the trail.'),
+  run('r-nine', 30, 'Nine wind catchers in three groups', 'They stand together at Seal Point.', 'At least one whole group of three is in the photo.', { source: WIND, zone: 'seal' }),
+  run('r-pacific', 30, 'What is left of a giant amusement park', 'A hundred thousand people came here in one day in 1922. Now there is only a sign. Watch for cars in the parking area.', 'You can read the sign. If it has gone, a photo of the spot counts.', { source: 'https://www.hmdb.org/m.asp?m=28780', zone: 'coyote', hours: AT_COYOTE, at: { lat: 37.589156, lng: -122.326734 } }),
+  run('r-city', 30, 'San Francisco, from the water’s edge', 'Try the flat path on the breakwater beside the marina at Coyote Point. If waves are reaching the path, swap this one.', 'The city skyline or its hills can be seen. Stay on the path, off the rocks.', { source: 'https://accessca.org/access-california/explore/explore-detail-view/?site_id=156', zone: 'coyote', hours: AT_COYOTE }),
+  run('r-trio', 30, 'A plane, a bridge and the bay in one photo', 'You may need some patience for this one.', 'All three can be seen.'),
+  run('r-blur', 30, 'One of you as a blur', 'Run past the camera, on a clear stretch with nobody coming.', 'The runner is blurry and the background isn’t.'),
+];
+const RUN_MYSTERY = [
+  run('r-comet', 50, 'Ride a roller coaster that isn’t there', 'The Comet once raced along the shore at Coyote Point. Sit side by side, on a bench or on the grass, and hold on.', 'You look like you are on the big drop.', { source: 'https://www.hmdb.org/m.asp?m=28780', zone: 'coyote', hours: AT_COYOTE }),
+  run('r-pose', 50, 'Become a wind sculpture', 'Pick one of the sculptures at Seal Point and copy its shape. Please don’t climb or touch.', 'You and the sculpture are both in the photo.', { source: WIND, zone: 'seal' }),
+  run('r-finish', 50, 'The photo finish', 'Win an imaginary race. Find a line on the ground and give it everything.', 'It looks like a gold medal moment.'),
+  run('r-word', 50, 'A word made out of people', 'Use your bodies, your shadows or your shoes as the letters.', 'A stranger could read it.'),
+];
+
+// ---- Drive: Half Moon Bay's Main Street, then Pillar Point Harbor ----
+const WALK_TOUR = 'https://www.visithalfmoonbay.org/articles/historic-main-street-self-guided-walking-tour', MURALS = 'https://www.visithalfmoonbay.org/murals-and-public-art/', HARBOR = 'https://www.smharbor.com/pillar-point-harbor';
+const main = (id, pts, title, clue, counts, source, more = {}) => ({ id, pts, title, clue, counts, source, checked: '2026-12-26', zone: 'main', ...more });
+const dock = (id, pts, title, clue, counts, more = {}) => ({ id, pts, title, clue, counts, source: HARBOR, checked: '2026-12-26', zone: 'harbor', ...more });
+
+const COAST_ITEMS = [
+  main('c-copper', 10, 'A building wearing a copper hat', 'A store on Main Street burned down in 2003. It came back with this on top.', 'The whole hat is in the photo.', WALK_TOUR),
+  main('c-pumpkin', 10, 'A pumpkin that will never rot', 'This town loves them. Look at signs, walls and doorways.', 'It isn’t a real pumpkin.', MURALS),
+  main('c-yellow', 10, 'A pale yellow hotel with flower boxes', 'It has welcomed people on Main Street for over a century.', 'The flower boxes are in the photo, taken from the sidewalk.', WALK_TOUR),
+  dock('c-name', 10, 'A boat with a name that makes you smile', 'Read the boats at Pillar Point Harbor.', 'The name can be read. Stay on the public pier.'),
+  dock('c-bird', 10, 'A bird that thinks it owns the harbor', 'Give it plenty of space, and please don’t feed it.', 'You can both imagine what it is saying.'),
+  dock('c-rope', 10, 'Rope, nets or traps in a heap', 'Working boats need a lot of gear.', 'The heap fills most of the photo. Please don’t touch.'),
+  dock('c-fish', 10, 'A fish that was painted, carved or printed', 'Real ones don’t count.', 'It has at least one eye.'),
+  main('c-raccoon', 20, 'A raccoon hiding in a wall', 'Look for a tile picture two floors high on Main Street, near Kelly Avenue. The raccoon is close to the pumpkin.', 'The raccoon can be seen in the photo.', MURALS),
+  main('c-bell', 20, 'A bell that went to sea in a submarine', 'It is a sculpture beside City Hall, made from old parts to honor veterans. Please be respectful.', 'The whole sculpture is in the photo.', MURALS),
+  main('c-feed', 20, 'A shop that has fed animals since 1911', 'It is near the north end of Main Street.', 'The shop front or its sign is in the photo.', WALK_TOUR),
+  main('c-bank', 20, 'A bank that became City Hall', 'It was built in 1922 to look important.', 'The front of the building is in the photo.', WALK_TOUR),
+  main('c-map', 20, 'A town map full of sea creatures', 'Look for an octopus on a wall near the visitor center.', 'The octopus and part of the map are in the photo.', MURALS),
+  main('c-spain', 20, 'A sign about the man who drew these streets', 'He came from Spain, married here and built a house around 1855.', 'You can read the sign. If it has gone, a photo of the house from the sidewalk counts.', 'https://www.hmdb.org/m.asp?m=183796', { at: { lat: 37.46533, lng: -122.42913 } }),
+  dock('c-memorial', 20, 'A poem for fishermen who never came home', 'This is a memorial at the harbor, so please be quiet and respectful.', 'The memorial is in the photo. If you can’t find it, a photo of the harbor from that spot counts.', { source: 'https://www.hmdb.org/m.asp?m=14249', at: { lat: 37.50283, lng: -122.48185 } }),
+  dock('c-mast', 20, 'The tallest mast in the harbor', 'Pick your winner from the public pier.', 'The whole mast is in the photo.'),
+  dock('c-sale', 20, 'Dinner, straight from a boat', 'Fishing boats sell their catch at the harbor. A sign with prices counts.', 'A sign or the catch is in the photo, with no strangers in it.'),
+  main('c-jail', 30, 'A jail with only two cells', 'It was built in 1919, on Johnston Street, one block from Main Street.', 'The front of the jail is in the photo.', WALK_TOUR),
+  main('c-first', 30, 'The county’s first concrete bridge', 'It was built in 1900 and has survived two big earthquakes. The proof is on its side wall.', 'The bridge or its plaque is in the photo, taken from the sidewalk.', 'https://www.hmdb.org/m.asp?m=10713', { at: { lat: 37.46598, lng: -122.42887 } }),
+  main('c-west', 30, 'A shop front from the Old West', 'It went up in 1873, on the 500 block of Main Street.', 'The top of the front can be seen against the sky.', WALK_TOUR),
+  main('c-names', 30, 'Names pressed into a sidewalk', 'Walk to the old church on Miramontes Street. The names are from 1911.', 'At least one name can be read.', WALK_TOUR),
+  main('c-tiles', 30, 'A blue and white wall from Portugal, almost', 'It is painted to look like tiles, on a hall at 735 Main Street.', 'The blue and white wall is in the photo, taken from the sidewalk.', MURALS),
+  dock('c-three', 30, 'A boat, a bird and a flag in one photo', 'You may need to wait for the bird.', 'All three can be seen.'),
+  dock('c-steps', 30, 'Steps to a hotel that isn’t there', 'A hotel opened near the harbor in 1908 and burned down in 1954. Look for its sign at the corner of two avenues in El Granada.', 'The sign is in the photo, taken from the public side of the street.', { source: 'https://www.hmdb.org/m.asp?m=101667', long: true, at: { lat: 37.5032, lng: -122.47167 } }),
+];
+const COAST_MYSTERY = [
+  main('c-surf', 50, 'Surf a giant wave on dry land', 'There is a painted wave on the side of a Main Street store. Your board is imaginary.', 'You look like you are riding it.', MURALS),
+  main('c-duel', 50, 'A Wild West showdown', 'Face the camera like it owes you money, anywhere on Main Street.', 'Both of you, or one very serious cowboy, look ready.', WALK_TOUR),
+  dock('c-captain', 50, 'Portrait of a sea captain', 'Pose with the harbor behind you. You have seen things out there.', 'You can both name the ship and the sea monster.'),
+];
+
+const pickAnywhere = (skip = []) => [...ITEMS, ...MYSTERY].filter((i) => i.anywhere && !skip.includes(i.id));
+const shared = (skip) => ({ items: pickAnywhere(skip).filter((i) => i.pts < 50), mystery: pickAnywhere(skip).filter((i) => i.pts === 50) });
+const forRun = shared(['older', 'door', 'match', 'languages', 'centuries', 'oldphoto']), forCoast = shared([]);
+
+// Each kind of hunt has its own places and its own start, which is also its finish.
+//   pace: metres a minute for the trip back.   zones: parts of the route every hunt should visit.
+export const COURSES = {
+  walk: { name: 'Walk', label: 'walk', start: START, limits: [120, 180, 240], about: 'About 3 miles around Central Park and downtown San Mateo.', from: 'the start, at 5th and Laurel', pace: 75, zones: {}, items: ITEMS, mystery: MYSTERY, rules: [] },
+  run: {
+    name: 'Run', label: 'run', limits: [120, 180], pace: 110, from: 'the start, at Ryder Park',
+    about: 'About 6 miles on the flat, paved Bay Trail, from Coyote Point to Seal Point. Walk any part you like.',
+    start: { name: 'First residents sign, Ryder Park', detail: 'By the playground', lat: 37.5753, lng: -122.30688, map: 'https://www.google.com/maps/search/?api=1&query=37.5753,-122.30688', parking: 'Park at Ryder Park, 1801 J Hart Clinton Drive. There are restrooms there. Coyote Point charges $6 for cars, but you will arrive on foot.', source: 'https://www.hmdb.org/m.asp?m=29549' },
+    zones: { coyote: 'Coyote Point', seal: 'Seal Point' },
+    rules: ['Keep right and look behind you before you stop. Bikes use this trail too.', 'There is little shade, so bring water and a layer for the wind.', 'Very high tides can flood parts of the trail this winter. If there is water on the path, turn around.', 'Coyote Point opens at 8 AM and closes around sunset. Part of it is fenced off for building work.'],
+    items: [...RUN_ITEMS, ...forRun.items], mystery: [...RUN_MYSTERY, ...forRun.mystery],
+  },
+  coast: {
+    name: 'Drive', label: 'drive', limits: [120, 180], pace: 75, drive: true, from: 'the start, on Main Street',
+    about: 'Half Moon Bay’s Main Street and Pillar Point Harbor, about 10 to 15 minutes apart by car. Getting to the start takes about 30 minutes from San Mateo, and longer when Highway 92 is busy.',
+    start: { name: 'Corner of Main and Mill', detail: 'Half Moon Bay', lat: 37.46465, lng: -122.42913, map: 'https://www.google.com/maps/search/?api=1&query=Main+St+%26+Mill+St%2C+Half+Moon+Bay%2C+CA', parking: 'Try the big parking lot at Johnston and Mill Streets, one block away. Main Street has a 2 hour limit. Check the signs in case that has changed.', source: 'https://www.hmdb.org/m.asp?m=10715' },
+    zones: { main: 'Main Street', harbor: 'Harbor' },
+    rules: ['The driver never touches the phone. The passenger runs the hunt.', 'Drive at a normal speed. The clock has spare time for traffic and parking, and no photo is worth rushing for.', 'At the harbor, stay on the pier and paved paths. Keep off the rocks and away from the waves.'],
+    items: [...COAST_ITEMS, ...forCoast.items], mystery: [...COAST_MYSTERY, ...forCoast.mystery],
+  },
+};
+
+export const ALL = Object.fromEntries(Object.values(COURSES).flatMap((c) => [...c.items, ...c.mystery]).map((i) => [i.id, i]));

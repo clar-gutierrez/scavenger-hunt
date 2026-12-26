@@ -1,15 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../engine.js';
-import { ITEMS, MYSTERY, ALL } from '../data.js';
+import { COURSES, ALL } from '../data.js';
 const T = Date.parse('2027-01-09T11:15:00-08:00'); // a Saturday
 const hunt = (o = {}) => E.deal({ mode: 'timed', limit: 180, now: T, ...o });
 
 test('collection is sound', () => {
-  const ids = [...ITEMS, ...MYSTERY].map((i) => i.id);
-  assert.equal(new Set(ids).size, ids.length);
-  for (const i of Object.values(ALL)) { assert.ok(i.title && i.clue && i.counts); if (i.source) assert.ok(i.checked); if (i.at) assert.ok(E.distance(i.at, { lat: 37.5628, lng: -122.3222 }) < 1000); }
+  const reach = { walk: 1000, run: 3000, coast: 8000 }; // metres from the start
+  for (const [k, c] of Object.entries(COURSES)) {
+    const list = [...c.items, ...c.mystery];
+    assert.equal(new Set(list.map((i) => i.id)).size, list.length, k);
+    for (const i of list) {
+      assert.equal(ALL[i.id], i, `${i.id} has one definition`);
+      assert.ok(i.title && i.clue && i.counts); if (i.source) assert.ok(i.checked);
+      if (i.at) assert.ok(E.distance(i.at, c.start) < reach[k], i.id);
+      if (i.zone) assert.ok(c.zones[i.zone], i.id);
+    }
+  }
 });
+test('run and drive hunts are full, visit every part and use the compass', () => {
+  for (const way of ['run', 'coast']) for (const [limit, n, pts] of [[120, 8, 230], [180, 10, 280]]) for (let k = 0; k < 40; k++) {
+    const h = hunt({ way, limit }), c = COURSES[way], own = [...c.items, ...c.mystery].map((i) => i.id);
+    assert.equal(h.items.length, n); assert.equal(E.available(h), pts); assert.equal(h.mystery.length, 2);
+    assert.ok(ids(h).every((i) => own.includes(i)));
+    for (const z of Object.keys(c.zones)) assert.ok(h.items.filter((i) => ALL[i.id].zone === z).length >= 2, `${way} ${z}`);
+    assert.ok(h.items.filter((i) => ALL[i.id].at).length >= (limit === 120 ? 1 : 2), `${way} compass`);
+  }
+});
+test('two full 3 hour runs or drives in a row share at most two', () => {
+  for (const way of ['run', 'coast']) for (let k = 0; k < 40; k++) { const a = end(hunt({ way })), b = hunt({ way, history: [a] }); assert.ok(same(ids(a), ids(b)).length <= 2, `${way} ${same(ids(a), ids(b))}`); }
+});
+test('hunts saved before runs existed are walks', () => assert.equal(E.course({ id: '1' }), COURSES.walk));
+test('Coyote Point is left out before it opens', () => { for (let k = 0; k < 40; k++) assert.ok(!ids(hunt({ way: 'run', limit: 120, now: Date.parse('2027-01-09T05:00:00-08:00') })).some((i) => ALL[i].zone === 'coyote')); });
 test('medals for a 280 point hunt', () => { const h = hunt(); assert.equal(E.available(h), 280); assert.deepEqual(E.medals(h).map((m) => m.at), [110, 170, 220]); });
 const same = (a, b) => a.filter((x) => b.includes(x));
 const ids = (h) => [...h.items, ...h.mystery].map((i) => i.id);
@@ -70,5 +92,7 @@ test('sunset in San Mateo', () => {
 test('directions', () => {
   const s = { lat: 37.5628, lng: -122.3222 };
   assert.equal(E.compass(E.bearing(s, ALL.pumphouse.at)), 'south-east'); assert.equal(E.compass(E.bearing(s, ALL.phone.at)), 'north'); assert.equal(E.compass(E.bearing(s, ALL.camp.at)), 'west');
-  assert.equal(E.walkBack(s), 0); assert.ok(E.walkBack(ALL.camp.at) > 5 && E.walkBack(ALL.camp.at) < 15);
+  assert.equal(E.timeBack(s, {}), 0); assert.ok(E.timeBack(ALL.camp.at, {}) > 5 && E.timeBack(ALL.camp.at, {}) < 15);
+  const coast = E.timeBack(ALL['c-memorial'].at, { way: 'coast' }), run = E.timeBack(ALL['r-pacific'].at, { way: 'run' });
+  assert.ok(coast >= 20 && coast <= 35, `harbor ${coast}`); assert.ok(run >= 20 && run <= 35, `run ${run}`);
 });
