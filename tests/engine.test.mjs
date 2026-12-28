@@ -101,7 +101,7 @@ test('puzzles: every answer works, every cipher decodes, clashes are real', () =
   }
   const back = (t, key) => { let n = 0; return t.replace(/[A-Z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 65 + 26 - key[n++ % key.length]) % 26) + 65)); };
   for (const [id, key] of [['r-prize', [1, 9, 2, 2]], ['w-fifth', [4]], ['w-doorman', [8]], ['r-hold', [7]], ['r-dance', [9]], ['c-mugshot', [2]], ['c-hold', [1, 9, 0, 6]]]) assert.equal(back(ALL[id].cipher, key), ALL[id].answers[0]);
-  assert.equal(ALL['w-well'].answers[0], String(240 - 35)); assert.equal(ALL['w-camp'].answers[0], String(3 * 47)); assert.equal(ALL['r-fare'].answers[0], String((80 - 45) * 7));
+  assert.equal(ALL['w-well'].answers[0], String(240 - 35)); assert.equal(ALL['w-camp'].answers[0], String(3 * 47)); assert.equal(ALL['w-corner'].answers[0], String((1883 - 1875) * (1887 - 1883))); assert.equal(ALL['r-fare'].answers[0], String((80 - 45) * 7));
   assert.equal(ALL['r-pier'].answers[0], String(3200 - 468 + 90)); assert.equal(ALL['c-years'].answers[0], String(1896 - 1872)); assert.equal(ALL['c-signs'].answers[0], String(1906 - 1853));
 });
 test('nothing in a hunt spoils its puzzles, and the letters spell the thread', () => {
@@ -155,6 +155,11 @@ test('a finished path is smaller but the same shape, with the same gaps', () => 
   assert.ok(s.length < 120, `${s.length}`); assert.equal(E.pieces(s).filter((x) => x.gap).length, 1); assert.ok(Math.abs(sum(s) - sum(trail)) < sum(trail) * 0.02);
 });
 test('a find remembers where it was', () => { const h = hunt(); E.find(h, h.items[0].id, T, OWN); E.find(h, h.items[1].id, T); assert.deepEqual(h.items[0].where, [37.568, -122.324]); assert.equal(h.items[1].where, undefined); });
+test('retired places are never dealt, but past hunts can still name them', () => {
+  const gone = Object.values(ALL).filter((i) => i.retired).map((i) => i.id); assert.deepEqual(gone.sort(), ['arrow', 'liar', 'w-older']);
+  for (let k = 0; k < 100; k++) { const h = hunt({ limit: 240 }); assert.deepEqual(same(gone, [...ids(h), ...Object.values(h.spares).flat()]), []); }
+});
+test('the bank arrow points at the bank', () => assert.ok(E.distance(ALL.bank.at, { lat: 37.566267, lng: -122.323555 }) < 15));
 test('sunset in San Mateo', () => {
   const near = (a, iso) => assert.ok(Math.abs(a - Date.parse(iso)) < 4 * E.MIN, new Date(a).toISOString());
   near(E.sunset(T), '2027-01-09T17:09:00-08:00'); near(E.sunset(Date.parse('2027-06-21T12:00:00-07:00')), '2027-06-21T20:34:00-07:00');

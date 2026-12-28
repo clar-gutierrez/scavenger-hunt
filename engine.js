@@ -6,6 +6,7 @@ export const LATE_COST = 5;
 export const LATE_MAX = 30;
 export const AWAY_COST = 25; // finishing a timed hunt somewhere other than the finish
 export const NEAR = 100;     // metres that count as being there
+export const CLOSE = 35;     // metres from a compass item where the arrow stops being useful
 const UNLOCK = [4, 7];       // finds needed to open each mystery item
 export const HINT_COST = 5;
 // How many 10, 20 and 30 point items each hunt gets, how many should use the compass, and how many puzzles come with them.
@@ -80,7 +81,7 @@ export function deal({ way = 'walk', mode, limit, now, history = [], practice = 
   const part = start && ownRules.onePart ? (before ? names.find((z) => z !== before) : names[Math.floor(random() * names.length)]) : null;
   const zones = part ? { [part]: 1 } : ALL_ZONES;
   const size = SIZES[mode === 'timed' ? limit : 180], hours = mode === 'timed' ? limit / 60 : 4, rank = ranks(history);
-  const open = (i) => !(part && ((i.zone && i.zone !== part) || i.not === part)) && (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120);
+  const open = (i) => !i.retired && !(part && ((i.zone && i.zone !== part) || i.not === part)) && (practice || openHours(i, now, hours) >= 0.75) && !(i.long && mode === 'timed' && limit === 120);
   const shuffled = (list) => list.map((i) => [(rank[i.id] ?? 0) * 10 + random(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const puzzles = pickPuzzles(PUZZLES.filter(open), size.puzzles, size[10] + size[20] + size[30] - 1, shuffled);
   const spoilt = puzzles.flatMap((p) => p.clash ?? []);
